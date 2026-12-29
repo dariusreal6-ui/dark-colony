@@ -1,0 +1,408 @@
+{
+  "warehouse": {
+    "title": "Склад",
+    "footprint": 2,
+    "description": "Бесплатный склад-якорь колонии: сюда приносят добычу, здесь работают носильщики. Улучшается в Ратушу. Стоимость: 0.",
+    "cost": {},
+    "work": 10.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "default_recipe": "",
+    "worker_slots": 3,
+    "storage_slots": 6,
+    "upgrade_to": "town_hall"
+  },
+  "town_hall": {
+    "title": "Ратуша",
+    "footprint": 6,
+    "description": "Городской центр колонии. Строится только улучшением готового Склада (UPGRADE_BUILDING). Даёт 3 места носильщиков и склад.",
+    "cost": {
+      "wood": 30.0,
+      "planks": 10.0,
+      "iron": 5.0
+    },
+    "work": 30.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "default_recipe": "",
+    "worker_slots": 3,
+    "storage_slots": 6,
+    "is_city_center": true
+  },
+  "exchange": {
+    "title": "Обменный пункт",
+    "footprint": 1,
+    "description": "Торговая лавка: продаёт ресурсы за золото и покупает их за золото (рецепты sell_* / buy_*). Нужен ремесленник.",
+    "cost": {
+      "wood": 25.0,
+      "planks": 5.0
+    },
+    "work": 20.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "crafting",
+      "min_level": 1
+    },
+    "default_recipe": "sell_wood",
+    "worker_slots": 1,
+    "storage_slots": 2
+  },
+  "house": {
+    "title": "Дом",
+    "footprint": 1,
+    "cost": {
+      "wood": 20.0,
+      "iron": 5.0
+    },
+    "work": 15.0,
+    "radius": 4,
+    "provides": {
+      "housing": 4
+    },
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "worker_slots": 1,
+    "storage_slots": 0
+  },
+  "farm": {
+    "title": "Ферма",
+    "footprint": 2,
+    "cost": {
+      "wood": 15.0
+    },
+    "work": 12.0,
+    "radius": 4,
+    "provides": {
+      "fertility_g": 0.01
+    },
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "plants",
+      "min_level": 1
+    },
+    "default_recipe": "grow_food",
+    "worker_slots": 2,
+    "storage_slots": 2
+  },
+  "workshop": {
+    "title": "Мастерская",
+    "footprint": 2,
+    "cost": {
+      "wood": 25.0,
+      "iron": 5.0
+    },
+    "work": 20.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "crafting",
+      "min_level": 1
+    },
+    "default_recipe": "planks",
+    "description": "Мастерская: доски, железные слитки, а после кузнечного дела — меч и броня. По умолчанию делает доски.",
+    "worker_slots": 3,
+    "storage_slots": 3
+  },
+  "research_center": {
+    "title": "Исследовательский центр",
+    "footprint": 3,
+    "cost": {
+      "wood": 30.0,
+      "iron": 10.0,
+      "planks": 5.0
+    },
+    "work": 25.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "intellectual",
+      "min_level": 1
+    },
+    "default_recipe": "research_report",
+    "research_rate": 0.5,
+    "worker_slots": 3,
+    "storage_slots": 2
+  },
+  "mine": {
+    "title": "Рудник",
+    "footprint": 1,
+    "description": "Ставится только на гекс с рудой (железо или металлы). Шахтёры добывают конечный запас недр.",
+    "cost": {
+      "wood": 20.0,
+      "iron": 5.0
+    },
+    "work": 20.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "mining",
+      "min_level": 1
+    },
+    "default_recipe": "",
+    "worker_slots": 2,
+    "storage_slots": 1
+  },
+  "sawmill": {
+    "title": "Лесопилка",
+    "footprint": 2,
+    "description": "Пилорама: 2 дерева -> 2 доски за 3.5 с (вдвое выгоднее мастерской). Нужна технология «Лесоводство». Лесорубы несут срубленное дерево на ближайшую лесопилку.",
+    "cost": {
+      "wood": 25.0,
+      "iron": 5.0
+    },
+    "work": 20.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "forestry",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "crafting",
+      "min_level": 1
+    },
+    "default_recipe": "saw_planks",
+    "worker_slots": 3,
+    "storage_slots": 3
+  },
+  "hunter_hut": {
+    "title": "Охотничья хижина",
+    "footprint": 1,
+    "description": "Охотники приносят сюда мясо и шкуры. Повара коптят мясо (2 мяса -> 3 еды), ремесленники выделывают шкуры (2 шкуры -> 1 кожа). Нужна технология «Охота».",
+    "cost": {
+      "wood": 25.0,
+      "planks": 10.0
+    },
+    "work": 22.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "hunting",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "default_recipe": "smoke_meat",
+    "worker_slots": 2,
+    "storage_slots": 3
+  },
+  "smelter": {
+    "title": "Плавильня",
+    "footprint": 2,
+    "description": "Плавильня: 2 железа + 1 уголь -> 2 железных слитка за 4.5 с. Вдвое выгоднее мастерской по железу; уголь работает топливом. Нужна технология «Металлургия».",
+    "cost": {
+      "wood": 25.0,
+      "iron": 10.0,
+      "planks": 5.0
+    },
+    "work": 24.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "metallurgy",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "crafting",
+      "min_level": 1
+    },
+    "default_recipe": "smelt_iron",
+    "worker_slots": 3,
+    "storage_slots": 3
+  },
+  "tailor": {
+    "title": "Кожевенная мастерская",
+    "footprint": 2,
+    "description": "Кожевенная мастерская: 3 кожи + 1 доска -> кожаная одежда (+2 брони, +5% работы), 1 кожа -> кожаные перчатки (+10% работы). Нужна технология «Кожевенное дело».",
+    "cost": {
+      "wood": 20.0,
+      "planks": 8.0
+    },
+    "work": 24.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "tailoring",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "crafting",
+      "min_level": 1
+    },
+    "default_recipe": "sew_leather_clothes",
+    "worker_slots": 3,
+    "storage_slots": 3
+  },
+  "cookhouse": {
+    "title": "Поварня",
+    "footprint": 1,
+    "description": "Поварня: 2 ягоды + 2 мяса -> 5 еды (ягодное рагу), 1 мясо -> 2 еды (жаркое), 3 ягоды -> 2 еды (джем). Нужна технология «Кулинария».",
+    "cost": {
+      "wood": 20.0,
+      "iron": 5.0
+    },
+    "work": 20.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "cuisine",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "cooking",
+      "min_level": 1
+    },
+    "default_recipe": "berry_stew",
+    "worker_slots": 2,
+    "storage_slots": 3
+  },
+  "tavern": {
+    "title": "Таверна",
+    "footprint": 3,
+    "description": "Таверна: 3 еды + 2 мяса + 2 ягоды -> 2 сытных жарких; 3 ягоды + 1 еда -> ягодная медовуха. Пиршественные блюда сытнее и поднимают радость. Нужна технология «Пиршество».",
+    "cost": {
+      "wood": 30.0,
+      "planks": 10.0,
+      "iron": 5.0
+    },
+    "work": 26.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "feasts",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "cooking",
+      "min_level": 1
+    },
+    "default_recipe": "tavern_feast",
+    "worker_slots": 3,
+    "storage_slots": 3
+  },
+  "kiln": {
+    "title": "Печь",
+    "footprint": 2,
+    "description": "Печь: обжигает кирпич из глины (2 глины + 1 уголь или 1 торф -> 2 обожжённых кирпича за 4.5–5 с) и плавит стекло (2 кварцевого песка + 1 уголь -> 2 стекла). Доступна сразу, нужен ремесленник.",
+    "cost": {
+      "wood": 18.0,
+      "stone": 10.0,
+      "clay": 6.0
+    },
+    "work": 20.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "crafting",
+      "min_level": 1
+    },
+    "default_recipe": "fire_brick",
+    "worker_slots": 2,
+    "storage_slots": 2
+  },
+  "pottery": {
+    "title": "Гончарная",
+    "footprint": 2,
+    "description": "Гончарная: 2 глины + 1 торф или 1 уголь -> 2 глиняной посуды за 4 с. Доступна сразу, нужен ремесленник.",
+    "cost": {
+      "wood": 14.0,
+      "fired_brick": 8.0,
+      "planks": 4.0
+    },
+    "work": 22.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "crafting",
+      "min_level": 1
+    },
+    "default_recipe": "fire_clay_pottery",
+    "worker_slots": 2,
+    "storage_slots": 2
+  },
+  "greenhouse": {
+    "title": "Теплица",
+    "footprint": 3,
+    "description": "Теплица: 2 работника с навыком «Растения» круглый год выращивают 6 еды за 8 с. Стоит дорого: доски, стекло и обожжённый кирпич.",
+    "cost": {
+      "planks": 15.0,
+      "glass": 12.0,
+      "fired_brick": 8.0
+    },
+    "work": 26.0,
+    "radius": 4,
+    "provides": {},
+    "requires_tech": "",
+    "requires": {
+      "skill": "construction",
+      "min_level": 1
+    },
+    "work_requires": {
+      "skill": "plants",
+      "min_level": 1
+    },
+    "default_recipe": "grow_greenhouse",
+    "worker_slots": 2,
+    "storage_slots": 2
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "seed": 20261225,
+  "world": {
+    "width": 160,
+    "height": 120,
+    "provinces": 27,
+    "micro_scale": 3
+  },
+  "tick": {
+    "rate": 10,
+    "max_ticks_per_frame": 5
+  },
+  "ticks_per_day": 4800,
+  "input_delay": 2,
+  "hash_interval": 10,
+  "resources": {
+    "regen_cycle_ticks": 50,
+    "weights": [
+      1.0,
+      4.0
+    ],
+    "weight_chances": [
+      0.85,
+      0.15
+    ]
+  },
+  "pathfinding": {
+    "max_climb": 1,
+    "climb_cost_penalty": 0.5,
+    "diagonal": true,
+    "blocked_ticks": 3,
+    "max_units_per_cell": 10,
+    "max_units_per_sector": 200
+  },
+  "visibility": {
+    "unit_radius": 4,
+    "colony_radius": 4,
+    "building_radius": 4
+  },
+  "generation": {
+    "water_level": 0.26,
+    "hill_level": 0.56,
+    "mountain_level": 0.74,
+    "noise_scale": 0.16,
+    "forest_noise_threshold": 0.58,
+    "start_stock_min": 0.5,
+    "start_stock_max": 1.0,
+    "gold_veins_per_sector": 3,
+    "gold_capital_veins": 2
+  },
+  "start": {
+    "colonists": 3,
+    "stock": {}
+  }
+}

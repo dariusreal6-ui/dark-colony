@@ -1,0 +1,108 @@
+{
+  "default": 0,
+  "disabled": 0,
+  "min": 1,
+  "max": 4,
+  "starting_skills": {"min": 1, "max": 5, "role_min": 4, "role_max": 5},
+  "quick_start": [
+    {
+      "id": "farmer",
+      "role": "farmer",
+      "title": "Фермер",
+      "role_skills": ["plants", "cooking"],
+      "priorities": {"mining": 1, "construction": 1, "cooking": 4, "plants": 4, "animals": 2, "crafting": 1, "research": 1, "medicine": 2, "haul": 2, "clean": 1, "foraging": 4, "hunting": 1}
+    },
+    {
+      "id": "gatherer",
+      "role": "gatherer",
+      "title": "Добытчик дерева и ресурсов",
+      "role_skills": ["mining", "construction"],
+      "priorities": {"mining": 3, "construction": 4, "cooking": 1, "plants": 1, "animals": 1, "crafting": 2, "research": 1, "medicine": 1, "haul": 2, "clean": 2, "foraging": 1, "hunting": 2}
+    },
+    {
+      "id": "researcher",
+      "role": "researcher",
+      "title": "Исследователь",
+      "role_skills": ["intellectual", "crafting"],
+      "priorities": {"mining": 2, "construction": 1, "cooking": 1, "plants": 1, "animals": 1, "crafting": 3, "research": 4, "medicine": 2, "haul": 1, "clean": 1, "foraging": 2, "hunting": 1}
+    }
+  ],
+  "order": ["mining", "construction", "cooking", "plants", "animals", "crafting", "research", "medicine", "haul", "clean", "foraging", "hunting"],
+  "works": {
+    "mining": {
+      "title": "Добыча",
+      "requires": {"skill": "mining", "min_level": 1},
+      "tasks": ["gather"],
+      "source": "skills.json: mining (GatherSystem добывает с этим навыком)"
+    },
+    "construction": {
+      "title": "Строительство",
+      "requires": {"skill": "construction", "min_level": 1},
+      "tasks": ["build"],
+      "source": "skills.json: construction (стройка идёт с этим навыком)"
+    },
+    "cooking": {
+      "title": "Готовка",
+      "requires": {"skill": "cooking", "min_level": 1},
+      "tasks": ["production"],
+      "source": "skills.json: cooking"
+    },
+    "plants": {
+      "title": "Растения",
+      "requires": {"skill": "plants", "min_level": 1},
+      "tasks": ["production"],
+      "source": "recipes.json: grow_food.requires (plants, min_level 1)"
+    },
+    "animals": {
+      "title": "Животные",
+      "requires": {"skill": "animals", "min_level": 1},
+      "tasks": ["production"],
+      "source": "skills.json: animals"
+    },
+    "crafting": {
+      "title": "Ремесло",
+      "requires": {"skill": "crafting", "min_level": 1},
+      "tasks": ["production"],
+      "source": "recipes.json: planks / saw_planks / iron_ingot / craft_iron_sword / craft_iron_armor.requires (crafting, min_level 1)"
+    },
+    "research": {
+      "title": "Исследования",
+      "requires": {"skill": "intellectual", "min_level": 1},
+      "tasks": ["production"],
+      "source": "recipes.json: research_report.requires (intellectual, min_level 1)"
+    },
+    "medicine": {
+      "title": "Медицина",
+      "requires": {"skill": "medicine", "min_level": 1},
+      "tasks": ["production"],
+      "source": "skills.json: medicine"
+    },
+    "haul": {
+      "title": "Перенос",
+      "requires": {"skill": "construction", "min_level": 1},
+      "tasks": ["odd_job"],
+      "odd_job": "odd_carry",
+      "source": "При готовом складе/ратуше — носильщик (ORDER_CARRY): берёт со склада входы рецептов и несёт в storage зданий; без склада — needs.json: odd_jobs.odd_carry (навык social растёт по ходу). Требование входа — construction>=1, чтобы носильщиком мог стать любой стартовый колонист."
+    },
+    "clean": {
+      "title": "Уборка",
+      "requires": {"skill": "construction", "min_level": 1},
+      "tasks": ["odd_job"],
+      "odd_job": "odd_clean",
+      "source": "needs.json: odd_jobs.odd_clean (skill construction)"
+    },
+    "foraging": {
+      "title": "Сбор ягод",
+      "requires": {"skill": "plants", "min_level": 1},
+      "tasks": ["gather"],
+      "source": "resources.json: berries.requires (plants, min_level 1); GatherSystem несёт ягоды в руки до 5"
+    },
+    "hunting": {
+      "title": "Охота",
+      "requires": {"skill": "animals", "min_level": 1},
+      "tasks": ["hunt"],
+      "requires_tech": "hunting",
+      "source": "wildlife.json: зайцы/норы; tech_tree.json: hunting; WildlifeSystem ведёт охотника и перенос добычи"
+    }
+  }
+}

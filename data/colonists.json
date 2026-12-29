@@ -1,0 +1,29 @@
+{
+  "settler": {
+    "title": "Поселенец",
+    "hp": 60.0,
+    "speed": 1.35,
+    "consumption": 1.0,
+    "carry_capacity": 5,
+    "free_points": 5,
+    "skills": {
+      "mining": 1,
+      "construction": 1,
+      "plants": 1,
+      "cooking": 1,
+      "crafting": 1,
+      "intellectual": 1,
+      "animals": 1,
+      "melee": 1
+    },
+    "profiles": [
+      {"gender": "female", "age": 28},
+      {"gender": "male", "age": 35},
+      {"gender": "male", "age": 41}
+    ],
+    "genders": ["female", "male"],
+    "age_range": [18, 40],
+    "can_found_colony": true,
+    "cost": {"wood": 8.0, "iron": 3.0}
+  }
+}

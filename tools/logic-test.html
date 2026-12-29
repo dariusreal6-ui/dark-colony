@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DarkColony — пошаговый тест игровой логики</title>
+<style>
+  :root {
+    --bg: #0c0a08; --panel: #16120e; --panel2: #1d1712; --field: #0b0907;
+    --line: #4b3a25; --line-soft: rgba(200, 163, 90, .24);
+    --gold: #c8a35a; --gold-hot: #e3c37a; --muted: #b6a98d; --dim: #7d735f;
+    --text: #e8dcc4; --ink: #1a130c; --ok: #7da35b; --ok-bg: #26351b;
+    --fail: #d5664c; --fail-bg: #3a1b16; --info: #70a7c9; --info-bg: #172c3b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+    color: var(--text);
+    background: radial-gradient(1100px 500px at 50% -15%, rgba(217, 154, 78, .10), transparent 65%), var(--bg);
+    font: 14px/1.4 "Segoe UI", Tahoma, Arial, sans-serif;
+  }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--gold-hot); outline-offset: 2px; }
+  .appbar {
+    flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px;
+    padding: 10px 16px; background: linear-gradient(180deg, #201810, #120e0a);
+    border-bottom: 1px solid var(--gold); box-shadow: 0 2px 0 #000c, 0 10px 28px #0006; z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 260px; }
+  .crest {
+    display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto;
+    color: var(--ink); background: var(--gold); font-size: 17px; font-weight: 800;
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  }
+  .brand h1 { margin: 0; font-size: 17px; letter-spacing: .05em; color: var(--gold-hot); white-space: nowrap; }
+  .brand h1 small { margin-left: 7px; color: var(--muted); font: 500 12px/1 "Segoe UI", sans-serif; letter-spacing: 0; }
+  .brand p { margin: 2px 0 0; color: var(--dim); font-size: 11px; }
+  .toolbar { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+  .btn {
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: 34px; padding: 6px 11px; white-space: nowrap; font-size: 12px;
+    color: var(--text); background: linear-gradient(180deg, #2b2117, #17120d);
+    border: 1px solid #6e5631; border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255, 238, 206, .08), 0 1px 0 #0008;
+  }
+  .btn:hover { border-color: var(--gold-hot); color: var(--gold-hot); background: linear-gradient(180deg, #342719, #1c1610); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { color: var(--gold-hot); border-color: var(--gold); background: linear-gradient(180deg, #49331d, #2a1c11); font-weight: 600; }
+  .btn.small { min-height: 27px; padding: 3px 8px; font-size: 11px; }
+  .btn.danger { color: #f1b3a4; border-color: #804234; background: linear-gradient(180deg, #3c1e18, #25110e); }
+  .btn.icon { min-width: 28px; padding: 3px 7px; }
+  .btn:disabled { opacity: .35; cursor: default; transform: none; }
+  .workspace { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 310px; }
+  .content { min-width: 0; overflow: auto; padding: 18px 20px 40px; }
+  .inner { width: 100%; max-width: 1180px; margin: 0 auto; }
+  .card {
+    margin-bottom: 14px; padding: 14px 16px; background: rgba(24, 18, 13, .94);
+    border: 1px solid var(--gold); border-radius: 3px;
+    box-shadow: 0 0 0 3px rgba(16, 13, 10, .95), 0 0 0 4px rgba(200, 163, 90, .22), 0 14px 34px rgba(0, 0, 0, .28);
+  }
+  .card h2 {
+    margin: 0 0 11px; padding-bottom: 8px; color: var(--gold-hot); font-size: 12px; font-weight: 700;
+    letter-spacing: .09em; text-transform: uppercase; border-bottom: 1px solid var(--line-soft);
+  }
+  .card h2 .hint { margin-left: 8px; color: var(--dim); font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 12px; }
+  .field { display: block; color: var(--muted); font-size: 11px; letter-spacing: .02em; }
+  .field > span { display: block; margin-bottom: 4px; }
+  .field .sub { color: var(--dim); font-size: 10px; letter-spacing: 0; }
+  input[type="text"], input[type="number"], textarea, select {
+    width: 100%; padding: 7px 9px; color: var(--text); background: var(--field);
+    border: 1px solid #5e4b30; border-radius: 3px; box-shadow: inset 0 1px 4px rgba(0, 0, 0, .5);
+  }
+  select { padding-right: 4px; }
+  textarea { resize: vertical; min-height: 54px; line-height: 1.36; }
+  input:focus, textarea:focus, select:focus { border-color: var(--gold); }
+  .field + .field { margin-top: 0; }
+  .composer-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
+  .composer-head h2 { margin: 0; padding: 0; border: 0; }
+  #editState { color: var(--gold); font-size: 11px; }
+  .composer .row { margin-top: 11px; }
+  .composer .main-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .composer .main-actions .hint { margin-left: auto; color: var(--dim); font-size: 11px; }
+  .shots-input { padding: 7px 0 0; font-size: 11px; color: var(--muted); }
+  .shots-input input { max-width: 100%; }
+  .shot-preview { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 8px; }
+  .shot-chip { position: relative; width: 116px; padding: 4px; background: var(--field); border: 1px solid var(--line-soft); border-radius: 3px; }
+  .shot-chip img { display: block; width: 106px; height: 68px; object-fit: cover; cursor: zoom-in; border-radius: 2px; background: #000; }
+  .shot-chip .name { margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 9px; }
+  .shot-chip .rm { position: absolute; top: -6px; right: -6px; width: 19px; height: 19px; padding: 0; cursor: pointer; color: #1a130c; background: var(--gold-hot); border: 1px solid #1a130c; border-radius: 50%; line-height: 15px; font-size: 12px; font-weight: 700; }
+  .timeline-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 10px; }
+  .timeline-head h2 { flex: 1; margin: 0; border: 0; padding: 0; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px; font-size: 10px; }
+  .stat { padding: 1px 8px; border-radius: 10px; border: 1px solid; }
+  .stat.ok { color: #b8d59c; border-color: #4f6a40; background: var(--ok-bg); }
+  .stat.fail { color: #f0aa97; border-color: #804437; background: var(--fail-bg); }
+  .stat.info { color: #a7d1ea; border-color: #3d6780; background: var(--info-bg); }
+  .stat.pending { color: var(--muted); border-color: #5d503c; background: #201a14; }
+  .empty { padding: 26px 16px; text-align: center; color: var(--dim); border: 1px dashed #57452d; border-radius: 3px; background: rgba(0, 0, 0, .12); }
+  .step {
+    position: relative; margin-bottom: 12px; padding: 12px 14px 11px 16px;
+    background: linear-gradient(180deg, #1d1610, #15110d);
+    border: 1px solid var(--line-soft); border-left: 3px solid var(--gold); border-radius: 3px;
+  }
+  .step.status-ok { border-left-color: var(--ok); }
+  .step.status-fail { border-left-color: var(--fail); background: linear-gradient(180deg, #241510, #17110d); }
+  .step.status-info { border-left-color: var(--info); }
+  .step.status-pending { border-left-color: #71614a; }
+  .step-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; }
+  .step-num { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; color: var(--ink); background: var(--gold); border-radius: 2px; font: 700 13px Consolas, monospace; }
+  .step-title { flex: 1 1 260px; min-width: 0; }
+  .step-title .kind { color: var(--gold); font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+  .step-title h3 { margin: 1px 0 0; color: var(--text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .badge { flex: 0 0 auto; padding: 2px 8px; border-radius: 10px; border: 1px solid; font-size: 10px; font-weight: 700; }
+  .badge.ok { color: #b8d59c; border-color: #4f6a40; background: var(--ok-bg); }
+  .badge.fail { color: #f0aa97; border-color: #804437; background: var(--fail-bg); }
+  .badge.info { color: #a7d1ea; border-color: #3d6780; background: var(--info-bg); }
+  .badge.pending { color: var(--muted); border-color: #5d503c; background: #201a14; }
+  .step-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+  .step-body { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+  .step-block { min-width: 0; padding: 8px 9px; background: rgba(0, 0, 0, .18); border: 1px solid rgba(200, 163, 90, .12); border-radius: 3px; }
+  .step-block h4 { margin: 0 0 4px; color: var(--dim); font-size: 10px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; }
+  .step-block p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; color: var(--muted); }
+  .step-block.expected p { color: var(--text); }
+  .step-meta { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 7px; color: var(--dim); font-size: 11px; }
+  .step-meta b { color: var(--muted); font-weight: 500; }
+  .step-shots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+  .step-shots a { display: block; width: 124px; padding: 4px; background: var(--field); border: 1px solid var(--line-soft); border-radius: 3px; }
+  .step-shots img { display: block; width: 114px; height: 72px; object-fit: cover; border-radius: 2px; background: #000; }
+  .step-shots span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-top: 2px; color: var(--dim); font-size: 9px; }
+  .side { min-width: 0; overflow: auto; padding: 18px 14px 30px; background: linear-gradient(180deg, #18130e, #110d0a); border-left: 1px solid var(--gold); box-shadow: inset 1px 0 0 #000c; }
+  .side section { margin-bottom: 11px; padding: 12px; background: rgba(24, 18, 13, .94); border: 1px solid var(--line-soft); border-radius: 3px; }
+  .side h2 { margin: 0 0 8px; padding-bottom: 7px; color: var(--gold-hot); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; border-bottom: 1px solid var(--line-soft); }
+  .side p { margin: 0 0 6px; color: var(--muted); font-size: 11.5px; }
+  .side p:last-child { margin-bottom: 0; }
+  .side ol { margin: 0; padding-left: 18px; color: var(--muted); font-size: 11.5px; }
+  .side li { margin-bottom: 5px; }
+  .side code { padding: 0 3px; color: var(--gold); background: #0b0907; border-radius: 2px; font: 10px Consolas, monospace; }
+  .tips-list { margin: 0; padding: 0; list-style: none; }
+  .tips-list li { padding: 4px 0; border-bottom: 1px dashed rgba(200, 163, 90, .12); color: var(--muted); font-size: 11.5px; }
+  .tips-list li:last-child { border: 0; }
+  .tips-list b { color: var(--text); font-weight: 600; }
+  #toast {
+    position: fixed; left: 50%; bottom: 20px; z-index: 100; max-width: min(680px, calc(100vw - 30px));
+    padding: 9px 16px; opacity: 0; pointer-events: none; transform: translate(-50%, 14px);
+    color: var(--ink); background: var(--gold-hot); border: 1px solid #fff1c7; border-radius: 4px;
+    box-shadow: 0 8px 28px #000b; text-align: center; font-weight: 600; font-size: 13px;
+    transition: opacity .18s ease, transform .18s ease;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast.warn { background: #d99a4e; }
+  #toast.err { background: #d5664c; }
+  .lightbox { position: fixed; inset: 0; z-index: 200; display: none; align-items: center; justify-content: center; padding: 30px; background: rgba(0, 0, 0, .86); cursor: zoom-out; }
+  .lightbox.show { display: flex; }
+  .lightbox img { max-width: 96vw; max-height: 94vh; border: 1px solid var(--gold); box-shadow: 0 18px 60px #000; background: #000; cursor: default; }
+  [hidden] { display: none !important; }
+  @media (max-width: 980px) {
+    body { overflow: auto; height: auto; min-height: 100vh; }
+    .workspace { grid-template-columns: 1fr; }
+    .side { border-left: 0; border-top: 1px solid var(--gold); }
+    .content { overflow: visible; }
+  }
+  @media (max-width: 680px) {
+    .appbar { padding: 8px 10px; }
+    .content { padding: 12px 10px 30px; }
+    .grid2, .grid3, .step-body { grid-template-columns: 1fr; }
+    .brand p { display: none; }
+    .toolbar { margin-left: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div class="brand">
+    <div class="crest" aria-hidden="true">◆</div>
+    <div>
+      <h1>DARK COLONY <small>тест игровой логики</small></h1>
+      <p>Записывайте действия по шагам: что сделали, что ожидали и что увидели на самом деле.</p>
+    </div>
+  </div>
+  <div class="toolbar">
+    <button class="btn" id="newBtn" type="button">Новая сессия</button>
+    <button class="btn" id="loadBtn" type="button">Загрузить JSON</button>
+    <button class="btn" id="saveJson" type="button">Скачать JSON</button>
+    <button class="btn primary" id="reportBtn" type="button">Скачать HTML-отчёт</button>
+    <button class="btn" id="copyBtn" type="button">Скопировать для чата</button>
+    <input id="jsonInput" type="file" accept="application/json,.json" hidden>
+  </div>
+</header>
+
+<div class="workspace">
+  <main class="content">
+    <div class="inner">
+      <section class="card">
+        <h2>Сессия тестирования <span class="hint" id="autosaveState">автосохранение в браузере</span></h2>
+        <div class="grid3">
+          <label class="field"><span>Название теста</span><input id="sessionName" type="text" maxlength="120" placeholder="Например: движение и добыча" autocomplete="off"></label>
+          <label class="field"><span>Версия / окружение <span class="sub">необязательно</span></span><input id="buildInfo" type="text" maxlength="120" placeholder="коммит, дата, DX11 / Unity" autocomplete="off"></label>
+          <label class="field"><span>Условия и настройки <span class="sub">сид, скорость, что уже было сделано</span></span><textarea id="sessionNotes" rows="1" maxlength="1000"></textarea></label>
+        </div>
+      </section>
+
+      <section class="card composer">
+        <div class="composer-head"><h2 id="composerTitle">Новый шаг</h2><span id="editState"></span></div>
+        <div class="grid2">
+          <label class="field"><span>Тип действия</span>
+            <select id="actionType">
+              <option value="select">Выделение</option>
+              <option value="move">Приказ: идти</option>
+              <option value="gather">Приказ: добыча</option>
+              <option value="stop">Стоп / держать</option>
+              <option value="build">Строительство</option>
+              <option value="tech">Исследование</option>
+              <option value="schedule">Расписание / приоритеты</option>
+              <option value="squad">Отряд</option>
+              <option value="time">Пауза / скорость</option>
+              <option value="capture">Провинция / захват</option>
+              <option value="ui">Интерфейс / портрет</option>
+              <option value="other">Другое</option>
+            </select>
+          </label>
+          <label class="field"><span>Подсказка-сценарий <span class="sub">подставит текст, его можно менять</span></span>
+            <select id="preset">
+              <option value="">— выбрать подсказку —</option>
+              <option value="move">Движение по микро-сетке</option>
+              <option value="row">Переход через границу строки</option>
+              <option value="gather">Добыча и переноска</option>
+              <option value="build">Строительство здания</option>
+              <option value="tech">Исследование технологии</option>
+              <option value="capture">Захват провинции</option>
+              <option value="time">Пауза и скорость</option>
+              <option value="schedule">Расписание и приоритеты</option>
+              <option value="squad">Отряд и приказы</option>
+            </select>
+          </label>
+        </div>
+        <label class="field row"><span>Что делаю <span class="sub">выделяю кого/что, куда кликаю, какой приказ отдаю</span></span><textarea id="stepAction" rows="2" maxlength="1200" placeholder="Например: выделяю колониста 1, ПКМ по клетке (98; 40)"></textarea></label>
+        <div class="grid2 row">
+          <label class="field"><span>Ожидаемый результат</span><textarea id="stepExpected" rows="2" maxlength="1200" placeholder="Что должно произойти по правилам игры"></textarea></label>
+          <label class="field"><span>Что произошло на самом деле</span><textarea id="stepActual" rows="2" maxlength="1200" placeholder="Фактическое поведение, текст ошибок, цифры"></textarea></label>
+        </div>
+        <div class="grid3 row">
+          <label class="field"><span>Тик до <span class="sub">необязательно</span></span><input id="tickBefore" type="number" min="0" step="1" placeholder="—"></label>
+          <label class="field"><span>Тик после <span class="sub">необязательно</span></span><input id="tickAfter" type="number" min="0" step="1" placeholder="—"></label>
+          <label class="field"><span>Статус шага</span>
+            <select id="stepStatus">
+              <option value="ok">Ок — как ожидалось</option>
+              <option value="fail">Ошибка — не так, как ожидалось</option>
+              <option value="info">Наблюдение</option>
+              <option value="pending">Ещё не проверено</option>
+            </select>
+          </label>
+        </div>
+        <label class="field row"><span>Скриншоты шага <span class="sub">можно несколько; вставляются в HTML-отчёт</span></span>
+          <input class="shots-input" id="shotsInput" type="file" accept="image/*" multiple>
+        </label>
+        <div class="shot-preview" id="shotPreview"></div>
+        <div class="main-actions">
+          <button class="btn primary" id="addStep" type="button">Добавить шаг</button>
+          <button class="btn" id="cancelEdit" type="button" hidden>Отмена редактирования</button>
+          <span class="hint">Ctrl+Enter — добавить шаг</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="timeline-head">
+          <h2>Ход теста <span class="hint" id="countBadge">0 шагов</span></h2>
+          <div class="stats" id="stats"></div>
+        </div>
+        <div class="empty" id="emptyTimeline">Шагов пока нет. Заполните форму выше и нажмите «Добавить шаг».</div>
+        <div id="steps"></div>
+      </section>
+    </div>
+  </main>
+
+  <aside class="side">
+    <section>
+      <h2>Как пользоваться</h2>
+      <p>1. В игре выполните одно действие — например, отдайте приказ или поставьте паузу.</p>
+      <p>2. Опишите шаг, ожидание и факт. При необходимости приложите скриншот и укажите тики до/после.</p>
+      <p>3. Нажмите «Добавить шаг» и повторите для следующего действия.</p>
+      <p>4. В конце скачайте <b>HTML-отчёт</b> и пришлите его мне (или вставьте текст из «Скопировать для чата»).</p>
+      <p>Всё хранится локально: файлы никуда не отправляются. HTML-отчёт — один самодостаточный файл со скриншотами.</p>
+    </section>
+    <section>
+      <h2>Что полезно проверить</h2>
+      <ul class="tips-list">
+        <li><b>Движение:</b> соседняя клетка, несколько микро-шагов, остановка, обход занятых.</li>
+        <li><b>Смена строки:</b> приказ с переходом 40 ↔ 41; не прыгает ли модель.</li>
+        <li><b>Добыча:</b> путь к ресурсу, добыча, переноска, склад, уменьшение запаса.</li>
+        <li><b>Стройка:</b> списание ресурсов, прогресс, готовое здание, рабочие.</li>
+        <li><b>Исследование:</b> очередь, прогресс, открытие технологии.</li>
+        <li><b>Провинция:</b> присутствие, захват за 240 тиков, откат при потере перевеса.</li>
+        <li><b>Время:</b> пауза не должна двигать тик; 1x / 2x / 3x меняют темп.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Статусы</h2>
+      <p><span class="badge ok">ок</span> — всё совпало с ожиданием.</p>
+      <p><span class="badge fail">ошибка</span> — поведение отличается от ожидаемого.</p>
+      <p><span class="badge info">наблюдение</span> — не ошибка, но стоит запомнить.</p>
+      <p><span class="badge pending">не проверено</span> — шаг записан заранее.</p>
+    </section>
+  </aside>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div class="lightbox" id="lightbox"><img id="lightboxImg" alt="Скриншот шага"></div>
+
+<script>
+(() => {
+  'use strict';
+  const STORAGE_KEY = 'darkcolony.logicTest.v1';
+  const STATUS = {
+    ok: { label: 'ок', long: 'Ок — как ожидалось' },
+    fail: { label: 'ошибка', long: 'Ошибка — не так, как ожидалось' },
+    info: { label: 'наблюдение', long: 'Наблюдение' },
+    pending: { label: 'не проверено', long: 'Ещё не проверено' }
+  };
+  const TYPE = {
+    select: 'Выделение', move: 'Приказ: идти', gather: 'Приказ: добыча', stop: 'Стоп / держать',
+    build: 'Строительство', tech: 'Исследование', schedule: 'Расписание / приоритеты', squad: 'Отряд',
+    time: 'Пауза / скорость', capture: 'Провинция / захват', ui: 'Интерфейс / портрет', other: 'Другое'
+  };
+  const PRESETS = {
+    move: { type: 'move', action: 'Выделяю колониста и отдаю приказ идти на клетку (98; 40). Наблюдаю за клеткой, NextX/NextY и MoveProgress.', expected: 'Приказ исполняется через input_delay; колонист идёт по микро-шагам, клетка и render-позиция меняются.' },
+    row: { type: 'move', action: 'Выделяю колониста и отдаю приказ идти на клетку в соседней строке (например, (96; 42) или (96; 38)). Смотрю на модель в момент перехода через строку.', expected: 'Колонист двигается плавно, без скачка вбок при смене чётной/нечётной строки.' },
+    gather: { type: 'gather', action: 'Выделяю колониста, ПКМ по клетке с ресурсом. Жду подход, добычу, переноску и возврат на склад.', expected: 'Колонист доходит, добывает ресурс, несёт его на склад; запас растёт, запас залежи уменьшается.' },
+    build: { type: 'build', action: 'Открываю «Строительство», выбираю здание, ставлю его на свободную клетку. Наблюдаю за ресурсами и стройкой.', expected: 'Ресурсы списываются, появляется стройка, работа растёт, здание становится готовым.' },
+    tech: { type: 'tech', action: 'Открываю «Технологии», ставлю доступную технологию в очередь. Наблюдаю за прогрессом исследования.', expected: 'Технология попадает в очередь, прогресс растёт, по завершении она изучена.' },
+    capture: { type: 'capture', action: 'Ввожу/оставляю колонистов в чужой или нейтральной провинции. Наблюдаю за присутствием и прогрессом захвата.', expected: 'При перевесе присутствия прогресс растёт на 1/240 за тик; через 240 тиков владелец меняется; при потере перевеса — откат.' },
+    time: { type: 'time', action: 'Нажимаю «Пауза», жду несколько секунд, затем снимаю паузу. Проверяю 1x / 2x / 3x.', expected: 'На паузе тик стоит; после снятия растёт; скорости 1x/2x/3x дают разный темп.' },
+    schedule: { type: 'schedule', action: 'Выделяю одного колониста, открываю «Управление» (расписание), кликаю по часу и меняю приоритет работы.', expected: 'Блок часа меняется по кругу работа → сон → отдых → свободно; приоритет меняется в диапазоне 0..4.' },
+    squad: { type: 'squad', action: 'Выделяю 2–10 колонистов, открываю «Отряды», формирую отряд. Затем выбираю слот отряда и отдаю приказ.', expected: 'Отряд создаётся, появляется в слоте, выбирается и получает приказы.' }
+  };
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const els = {
+    sessionName: $('#sessionName'), buildInfo: $('#buildInfo'), sessionNotes: $('#sessionNotes'), autosaveState: $('#autosaveState'),
+    composerTitle: $('#composerTitle'), editState: $('#editState'), actionType: $('#actionType'), preset: $('#preset'),
+    stepAction: $('#stepAction'), stepExpected: $('#stepExpected'), stepActual: $('#stepActual'), tickBefore: $('#tickBefore'), tickAfter: $('#tickAfter'),
+    stepStatus: $('#stepStatus'), shotsInput: $('#shotsInput'), shotPreview: $('#shotPreview'), addStep: $('#addStep'), cancelEdit: $('#cancelEdit'),
+    countBadge: $('#countBadge'), stats: $('#stats'), emptyTimeline: $('#emptyTimeline'), steps: $('#steps'),
+    toast: $('#toast'), lightbox: $('#lightbox'), lightboxImg: $('#lightboxImg'), jsonInput: $('#jsonInput')
+  };
+  let state = { sessionName: '', buildInfo: '', sessionNotes: '', steps: [], nextId: 1 };
+  let editingId = null;
+  let pendingShots = [];
+  let toastTimer = 0;
+  let saveTimer = 0;
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const nowStr = () => new Date().toLocaleString('ru-RU');
+  const pad = n => String(n).padStart(2, '0');
+  const stamp = () => { const d = new Date(); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`; };
+
+  function showToast(text, kind = '') {
+    clearTimeout(toastTimer); els.toast.textContent = text; els.toast.className = 'show' + (kind ? ' ' + kind : '');
+    toastTimer = setTimeout(() => { els.toast.className = ''; }, 3200);
+  }
+
+  function normalizeShots(shots) {
+    if (!Array.isArray(shots)) return [];
+    return shots.filter(s => s && typeof s.dataUrl === 'string' && s.dataUrl.startsWith('data:image/')).map(s => ({
+      name: typeof s.name === 'string' ? s.name.slice(0, 160) : 'скриншот', dataUrl: s.dataUrl,
+      w: Number(s.w) || 0, h: Number(s.h) || 0
+    }));
+  }
+
+  function normalizeStep(raw, fallbackId) {
+    const type = TYPE[raw && raw.type] ? raw.type : 'other';
+    const status = STATUS[raw && raw.status] ? raw.status : 'pending';
+    return {
+      id: Number.isFinite(Number(raw && raw.id)) ? Math.max(1, Math.round(Number(raw.id))) : fallbackId,
+      type, status,
+      action: typeof (raw && raw.action) === 'string' ? raw.action.slice(0, 1200) : '',
+      expected: typeof (raw && raw.expected) === 'string' ? raw.expected.slice(0, 1200) : '',
+      actual: typeof (raw && raw.actual) === 'string' ? raw.actual.slice(0, 1200) : '',
+      tickBefore: raw && raw.tickBefore !== null && raw.tickBefore !== '' && Number.isFinite(Number(raw.tickBefore)) ? Math.max(0, Math.round(Number(raw.tickBefore))) : null,
+      tickAfter: raw && raw.tickAfter !== null && raw.tickAfter !== '' && Number.isFinite(Number(raw.tickAfter)) ? Math.max(0, Math.round(Number(raw.tickAfter))) : null,
+      shots: normalizeShots(raw && raw.shots)
+    };
+  }
+
+  function saveLocal() {
+    clearTimeout(saveTimer);
+    const snapshot = {
+      sessionName: state.sessionName, buildInfo: state.buildInfo, sessionNotes: state.sessionNotes, steps: state.steps, nextId: state.nextId, savedAt: Date.now()
+    };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+      els.autosaveState.textContent = 'сохранено локально ' + new Date().toLocaleTimeString('ru-RU');
+    } catch (_) {
+      try {
+        const noShots = JSON.parse(JSON.stringify(snapshot));
+        noShots.steps.forEach(s => { s.shots = []; });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(noShots));
+        els.autosaveState.textContent = 'шаги сохранены, скриншоты — только в памяти до скачивания отчёта';
+      } catch (__) { els.autosaveState.textContent = 'автосохранение недоступно'; }
+    }
+  }
+
+  function loadLocal() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY); if (!raw) return;
+      const data = JSON.parse(raw); if (!data || !Array.isArray(data.steps)) return;
+      state.sessionName = typeof data.sessionName === 'string' ? data.sessionName : '';
+      state.buildInfo = typeof data.buildInfo === 'string' ? data.buildInfo : '';
+      state.sessionNotes = typeof data.sessionNotes === 'string' ? data.sessionNotes : '';
+      state.steps = data.steps.map((s, i) => normalizeStep(s, i + 1));
+      state.nextId = Math.max(Number(data.nextId) || 1, ...state.steps.map(s => s.id + 1), 1);
+      els.sessionName.value = state.sessionName; els.buildInfo.value = state.buildInfo; els.sessionNotes.value = state.sessionNotes;
+      if (state.steps.length) els.autosaveState.textContent = 'восстановлено из локального сохранения';
+    } catch (_) { /* ignore broken autosave */ }
+  }
+
+  function resetComposer(keepType = false) {
+    editingId = null; pendingShots = [];
+    if (!keepType) { els.actionType.value = 'select'; els.preset.value = ''; }
+    els.stepAction.value = ''; els.stepExpected.value = ''; els.stepActual.value = '';
+    els.tickBefore.value = ''; els.tickAfter.value = ''; els.stepStatus.value = 'ok';
+    els.composerTitle.textContent = 'Новый шаг'; els.editState.textContent = ''; els.addStep.textContent = 'Добавить шаг'; els.cancelEdit.hidden = true;
+    renderShotPreview();
+  }
+
+  function readShot(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !String(file.type).startsWith('image/')) { reject(new Error('не изображение')); return; }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('не удалось прочитать файл'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('не удалось открыть изображение'));
+        img.onload = () => {
+          try {
+            const maxW = 1920, maxH = 2600, scale = Math.min(1, maxW / img.naturalWidth, maxH / img.naturalHeight);
+            const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
+            const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext('2d'); ctx.fillStyle = '#0c0a08'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+            let dataUrl = canvas.toDataURL('image/png');
+            if (dataUrl.length > 1500000) dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+            resolve({ name: file.name || 'скриншот', dataUrl, w, h });
+          } catch (err) { reject(new Error('не удалось подготовить изображение')); }
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function addShotFiles(files) {
+    const list = Array.from(files || []); if (!list.length) return;
+    if (pendingShots.length + list.length > 6) { showToast('На один шаг можно прикрепить не больше 6 скриншотов', 'warn'); return; }
+    for (const f of list) {
+      try { pendingShots.push(await readShot(f)); } catch (err) { showToast(`Не удалось добавить ${f.name}: ${err.message}`, 'err'); }
+    }
+    renderShotPreview();
+  }
+
+  function renderShotPreview() {
+    els.shotPreview.replaceChildren();
+    pendingShots.forEach((s, i) => {
+      const chip = document.createElement('div'); chip.className = 'shot-chip';
+      const img = document.createElement('img'); img.src = s.dataUrl; img.alt = s.name; img.title = 'Открыть'; img.addEventListener('click', () => openLightbox(s.dataUrl));
+      const name = document.createElement('div'); name.className = 'name'; name.textContent = s.name;
+      const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'rm'; rm.title = 'Убрать скриншот'; rm.textContent = '×'; rm.addEventListener('click', () => { pendingShots.splice(i, 1); renderShotPreview(); });
+      chip.append(img, name, rm); els.shotPreview.append(chip);
+    });
+  }
+
+  function openLightbox(src) { els.lightboxImg.src = src; els.lightbox.classList.add('show'); }
+  els.lightbox.addEventListener('click', () => { els.lightbox.classList.remove('show'); els.lightboxImg.removeAttribute('src'); });
+  els.lightboxImg.addEventListener('click', ev => ev.stopPropagation());
+
+  function valueOrNull(input) { return input.value.trim() === '' ? null : Math.max(0, Math.round(Number(input.value))); }
+
+  function saveStep() {
+    const action = els.stepAction.value.trim(); if (!action) { showToast('Опишите, что делаете в этом шаге', 'warn'); els.stepAction.focus(); return; }
+    const wasEditing = editingId != null;
+    const payload = {
+      type: TYPE[els.actionType.value] ? els.actionType.value : 'other', status: STATUS[els.stepStatus.value] ? els.stepStatus.value : 'pending',
+      action, expected: els.stepExpected.value.trim(), actual: els.stepActual.value.trim(), tickBefore: valueOrNull(els.tickBefore), tickAfter: valueOrNull(els.tickAfter),
+      shots: pendingShots.map(s => ({ name: s.name, dataUrl: s.dataUrl, w: s.w, h: s.h }))
+    };
+    let savedId;
+    if (editingId != null) {
+      const i = state.steps.findIndex(s => s.id === editingId); if (i < 0) { resetComposer(); renderAll(); return; }
+      state.steps[i] = Object.assign({}, state.steps[i], payload); savedId = editingId;
+    } else {
+      savedId = state.nextId++; state.steps.push(Object.assign({ id: savedId }, payload));
+    }
+    resetComposer(); saveLocal(); renderAll();
+    const card = els.steps.querySelector(`[data-id="${savedId}"]`); if (card) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    showToast(wasEditing ? 'Шаг сохранён' : `Шаг ${state.steps.length} добавлен`);
+  }
+
+  function editStep(id) {
+    const s = state.steps.find(x => x.id === id); if (!s) return;
+    editingId = id; pendingShots = s.shots.map(x => Object.assign({}, x));
+    els.composerTitle.textContent = `Редактирование шага ${state.steps.indexOf(s) + 1}`; els.editState.textContent = 'изменения попадут в этот шаг';
+    els.actionType.value = s.type; els.stepAction.value = s.action; els.stepExpected.value = s.expected; els.stepActual.value = s.actual;
+    els.tickBefore.value = s.tickBefore == null ? '' : s.tickBefore; els.tickAfter.value = s.tickAfter == null ? '' : s.tickAfter; els.stepStatus.value = s.status;
+    els.addStep.textContent = 'Сохранить шаг'; els.cancelEdit.hidden = false; renderShotPreview();
+    $('#composerTitle').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  function deleteStep(id) {
+    const s = state.steps.find(x => x.id === id); if (!s) return;
+    if (!window.confirm(`Удалить шаг «${s.action.slice(0, 60)}»?`)) return;
+    state.steps = state.steps.filter(x => x.id !== id); if (editingId === id) resetComposer();
+    saveLocal(); renderAll();
+  }
+
+  function moveStep(id, delta) {
+    const i = state.steps.findIndex(x => x.id === id), j = i + delta; if (i < 0 || j < 0 || j >= state.steps.length) return;
+    const t = state.steps[i]; state.steps[i] = state.steps[j]; state.steps[j] = t; saveLocal(); renderAll();
+  }
+
+  function renderShotLinks(container, shots, lightbox = true) {
+    if (!shots || !shots.length) return;
+    const wrap = document.createElement('div'); wrap.className = 'step-shots';
+    shots.forEach(s => {
+      const a = document.createElement('a'); a.href = s.dataUrl; a.title = 'Открыть скриншот';
+      const img = document.createElement('img'); img.src = s.dataUrl; img.alt = s.name; img.loading = 'lazy';
+      const span = document.createElement('span'); span.textContent = s.name;
+      a.append(img, span); if (lightbox) a.addEventListener('click', ev => { ev.preventDefault(); openLightbox(s.dataUrl); }); else a.target = '_blank';
+      wrap.append(a);
+    });
+    container.append(wrap);
+  }
+
+  function renderSteps() {
+    els.steps.replaceChildren();
+    const counts = { ok: 0, fail: 0, info: 0, pending: 0 }; state.steps.forEach(s => counts[s.status]++);
+    els.stats.replaceChildren();
+    ['ok', 'fail', 'info', 'pending'].forEach(k => { if (!counts[k]) return; const d = document.createElement('span'); d.className = 'stat ' + k; d.textContent = `${STATUS[k].label}: ${counts[k]}`; els.stats.append(d); });
+    els.countBadge.textContent = `${state.steps.length} ${plural(state.steps.length, 'шаг', 'шага', 'шагов')}`;
+    els.emptyTimeline.hidden = state.steps.length > 0;
+    state.steps.forEach((s, index) => {
+      const card = document.createElement('article'); card.className = 'step status-' + s.status; card.dataset.id = String(s.id);
+      const head = document.createElement('div'); head.className = 'step-head';
+      const num = document.createElement('div'); num.className = 'step-num'; num.textContent = String(index + 1).padStart(2, '0');
+      const title = document.createElement('div'); title.className = 'step-title';
+      const kind = document.createElement('div'); kind.className = 'kind'; kind.textContent = TYPE[s.type] || TYPE.other;
+      const h3 = document.createElement('h3'); h3.textContent = s.action || 'Без описания';
+      title.append(kind, h3);
+      const badge = document.createElement('span'); badge.className = 'badge ' + s.status; badge.textContent = STATUS[s.status].label;
+      const tools = document.createElement('div'); tools.className = 'step-tools';
+      const mk = (text, titleText, handler, cls = 'btn small icon') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.title = titleText; b.textContent = text; b.addEventListener('click', handler); return b; };
+      const up = mk('↑', 'Переместить выше', () => moveStep(s.id, -1)); up.disabled = index === 0;
+      const down = mk('↓', 'Переместить ниже', () => moveStep(s.id, 1)); down.disabled = index === state.steps.length - 1;
+      tools.append(up, down, mk('✎', 'Редактировать шаг', () => editStep(s.id)), mk('Удалить', 'Удалить шаг', () => deleteStep(s.id), 'btn small danger'));
+      head.append(num, title, badge, tools);
+
+      const body = document.createElement('div'); body.className = 'step-body';
+      const expected = document.createElement('div'); expected.className = 'step-block expected'; expected.innerHTML = '<h4>Ожидалось</h4>'; const ep = document.createElement('p'); ep.textContent = s.expected || '—'; expected.append(ep);
+      const actual = document.createElement('div'); actual.className = 'step-block'; actual.innerHTML = '<h4>Фактически</h4>'; const ap = document.createElement('p'); ap.textContent = s.actual || '—'; actual.append(ap);
+      body.append(expected, actual);
+      card.append(head, body);
+
+      if (s.tickBefore != null || s.tickAfter != null) {
+        const meta = document.createElement('div'); meta.className = 'step-meta';
+        const tb = document.createElement('span'); tb.innerHTML = '<b>Тик до:</b> '; tb.append(document.createTextNode(s.tickBefore == null ? '—' : String(s.tickBefore)));
+        const ta = document.createElement('span'); ta.innerHTML = '<b>Тик после:</b> '; ta.append(document.createTextNode(s.tickAfter == null ? '—' : String(s.tickAfter)));
+        meta.append(tb, ta); card.append(meta);
+      }
+      if (s.shots.length) { const shotsHost = document.createElement('div'); renderShotLinks(shotsHost, s.shots, true); card.append(shotsHost.firstChild); }
+      els.steps.append(card);
+    });
+  }
+
+  function plural(n, one, few, many) { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; }
+
+  function renderAll() { renderSteps(); renderShotPreview(); }
+  function updateSession() { state.sessionName = els.sessionName.value; state.buildInfo = els.buildInfo.value; state.sessionNotes = els.sessionNotes.value; }
+
+  function applyPreset(key) {
+    const p = PRESETS[key]; if (!p) return;
+    els.actionType.value = p.type; els.stepAction.value = p.action; els.stepExpected.value = p.expected; els.stepActual.value = ''; els.stepActual.focus();
+    showToast('Подсказка подставлена — замените детали на свои');
+  }
+
+  function exportPayload() {
+    return { schema: 'darkcolony-logic-test/1', savedAt: new Date().toISOString(), sessionName: state.sessionName, buildInfo: state.buildInfo, sessionNotes: state.sessionNotes, steps: state.steps };
+  }
+
+  function downloadBlob(blob, filename) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+
+  function buildChatText() {
+    const lines = [];
+    lines.push(`Тест логики DarkColony${state.sessionName ? ' — ' + state.sessionName : ''}`);
+    if (state.buildInfo) lines.push('Окружение: ' + state.buildInfo);
+    if (state.sessionNotes) lines.push('Условия: ' + state.sessionNotes.replace(/\s+/g, ' ').trim());
+    const counts = { ok: 0, fail: 0, info: 0, pending: 0 }; state.steps.forEach(s => counts[s.status]++);
+    lines.push(`Шагов: ${state.steps.length} (ок: ${counts.ok}, ошибок: ${counts.fail}, наблюдений: ${counts.info}, не проверено: ${counts.pending}).`);
+    state.steps.forEach((s, i) => {
+      lines.push('');
+      lines.push(`${i + 1}. [${STATUS[s.status].label.toUpperCase()}] ${TYPE[s.type] || 'Другое'}: ${s.action.replace(/\s+/g, ' ').trim()}`);
+      if (s.expected) lines.push('   Ожидалось: ' + s.expected.replace(/\s+/g, ' ').trim());
+      if (s.actual) lines.push('   Фактически: ' + s.actual.replace(/\s+/g, ' ').trim());
+      if (s.tickBefore != null || s.tickAfter != null) lines.push(`   Тик: ${s.tickBefore == null ? '—' : s.tickBefore} → ${s.tickAfter == null ? '—' : s.tickAfter}`);
+      if (s.shots.length) lines.push(`   Скриншотов: ${s.shots.length} (в HTML-отчёте)`);
+    });
+    return lines.join('\n');
+  }
+
+  function buildReportHtml() {
+    const generated = nowStr();
+    const counts = { ok: 0, fail: 0, info: 0, pending: 0 }; state.steps.forEach(s => counts[s.status]++);
+    const stepHtml = state.steps.map((s, i) => {
+      const shots = s.shots.map(sh => `<a href="${sh.dataUrl}" target="_blank"><img src="${sh.dataUrl}" alt="${esc(sh.name)}"><span>${esc(sh.name)}</span></a>`).join('');
+      return `<article class="step ${s.status}">
+        <div class="step-head"><span class="num">${String(i + 1).padStart(2, '0')}</span><div class="titles"><small>${esc(TYPE[s.type] || 'Другое')}</small><h3>${esc(s.action)}</h3></div><span class="badge ${s.status}">${STATUS[s.status].label}</span></div>
+        <div class="body"><div><h4>Ожидалось</h4><p>${esc(s.expected) || '—'}</p></div><div><h4>Фактически</h4><p>${esc(s.actual) || '—'}</p></div></div>
+        ${(s.tickBefore != null || s.tickAfter != null) ? `<div class="meta">Тик до: <b>${s.tickBefore == null ? '—' : s.tickBefore}</b> · Тик после: <b>${s.tickAfter == null ? '—' : s.tickAfter}</b></div>` : ''}
+        ${shots ? `<div class="shots">${shots}</div>` : ''}
+      </article>`;
+    }).join('\n');
+    return `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DarkColony — отчёт теста логики${state.sessionName ? ' — ' + esc(state.sessionName) : ''}</title>
+<style>
+body{margin:0;padding:26px;color:#e8dcc4;background:#0c0a08;font:14px/1.45 "Segoe UI",Tahoma,Arial,sans-serif}
+main{max-width:1100px;margin:0 auto}h1{margin:0 0 4px;color:#e3c37a;font-size:24px;letter-spacing:.04em}
+.sub{color:#7d735f;margin:0 0 18px}.session{padding:14px 16px;background:#17120e;border:1px solid #4b3a25;border-radius:4px;margin-bottom:18px}
+.session p{margin:4px 0;white-space:pre-wrap}.stats{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 16px}.badge{display:inline-block;padding:2px 9px;border-radius:10px;border:1px solid;font-size:11px;font-weight:700}
+.badge.ok{color:#b8d59c;border-color:#4f6a40;background:#26351b}.badge.fail{color:#f0aa97;border-color:#804437;background:#3a1b16}.badge.info{color:#a7d1ea;border-color:#3d6780;background:#172c3b}.badge.pending{color:#b6a98d;border-color:#5d503c;background:#201a14}
+.step{margin:0 0 14px;padding:14px 16px;background:#16110d;border:1px solid rgba(200,163,90,.24);border-left:4px solid #71614a;border-radius:4px;break-inside:avoid}
+.step.ok{border-left-color:#7da35b}.step.fail{border-left-color:#d5664c}.step.info{border-left-color:#70a7c9}
+.step-head{display:flex;flex-wrap:wrap;gap:8px 11px;align-items:flex-start}.num{display:grid;place-items:center;min-width:30px;height:30px;color:#1a130c;background:#c8a35a;border-radius:3px;font:700 13px Consolas,monospace}
+.titles{flex:1;min-width:220px}.titles small{color:#c8a35a;text-transform:uppercase;font-size:10px;letter-spacing:.06em}.titles h3{margin:1px 0 0;font-size:15px;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+.body{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}.body>div{padding:8px 10px;background:#100d0a;border:1px solid rgba(200,163,90,.12);border-radius:3px}
+.body h4{margin:0 0 4px;color:#7d735f;font-size:10px;text-transform:uppercase;letter-spacing:.05em;font-weight:500}.body p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#d5c9b1}
+.meta{margin-top:8px;color:#7d735f;font-size:11px}.meta b{color:#b6a98d;font-weight:500}.shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.shots a{display:block;width:190px;padding:4px;background:#0b0907;border:1px solid rgba(200,163,90,.24);border-radius:3px;color:#b6a98d;text-decoration:none;font-size:10px}
+.shots img{display:block;width:180px;height:112px;object-fit:cover;background:#000;border-radius:2px}.shots span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-top:3px}
+footer{margin-top:22px;color:#7d735f;font-size:11px}
+@media(max-width:700px){body{padding:12px}.body{grid-template-columns:1fr}}
+@media print{body{padding:0;background:#fff;color:#111}.step,.session,.body>div{background:#fff;border-color:#999}.titles h3,.body p{color:#111}}
+</style></head><body><main>
+<h1>DarkColony — отчёт теста логики</h1><p class="sub">Сформирован ${esc(generated)} · шагов: ${state.steps.length}</p>
+<section class="session"><p><b>Тест:</b> ${esc(state.sessionName) || '—'}</p>${state.buildInfo ? `<p><b>Окружение:</b> ${esc(state.buildInfo)}</p>` : ''}${state.sessionNotes ? `<p><b>Условия:</b> ${esc(state.sessionNotes)}</p>` : ''}</section>
+<div class="stats"><span class="badge ok">ок: ${counts.ok}</span><span class="badge fail">ошибок: ${counts.fail}</span><span class="badge info">наблюдений: ${counts.info}</span><span class="badge pending">не проверено: ${counts.pending}</span></div>
+${stepHtml || '<div class="session"><p>Шагов нет.</p></div>'}
+<footer>Файл создан локально в DarkColony logic-test.html. Скриншоты встроены в отчёт.</footer>
+</main></body></html>`;
+  }
+
+  function loadJsonFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        if (!data || !Array.isArray(data.steps)) throw new Error('в JSON нет массива steps');
+        if (state.steps.length && !window.confirm('Заменить текущую сессию данными из файла?')) return;
+        state.sessionName = typeof data.sessionName === 'string' ? data.sessionName : ''; state.buildInfo = typeof data.buildInfo === 'string' ? data.buildInfo : ''; state.sessionNotes = typeof data.sessionNotes === 'string' ? data.sessionNotes : '';
+        state.steps = data.steps.map((s, i) => normalizeStep(s, i + 1)); state.nextId = Math.max(1, ...state.steps.map(s => s.id + 1));
+        els.sessionName.value = state.sessionName; els.buildInfo.value = state.buildInfo; els.sessionNotes.value = state.sessionNotes; resetComposer(); saveLocal(); renderAll();
+        showToast(`Загружено шагов: ${state.steps.length}`);
+      } catch (err) { showToast('Не удалось загрузить JSON: ' + (err.message || 'неверный формат'), 'err'); }
+    };
+    reader.onerror = () => showToast('Не удалось прочитать файл', 'err');
+    reader.readAsText(file);
+  }
+
+  async function copyText(text, okMessage) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (_) { ok = fallbackCopy(text); }
+    if (ok) showToast(okMessage || 'Скопировано'); else window.prompt('Скопируйте текст:', text);
+  }
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.left = '-9999px'; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_) { ok = false; } ta.remove(); return ok;
+  }
+
+  // Events.
+  [els.sessionName, els.buildInfo, els.sessionNotes].forEach(el => el.addEventListener('input', () => { updateSession(); clearTimeout(saveTimer); saveTimer = setTimeout(saveLocal, 220); }));
+  els.preset.addEventListener('change', () => { if (els.preset.value) { applyPreset(els.preset.value); els.preset.value = ''; } });
+  els.shotsInput.addEventListener('change', async ev => { const files = Array.from(ev.target.files || []); ev.target.value = ''; await addShotFiles(files); });
+  els.addStep.addEventListener('click', saveStep);
+  els.cancelEdit.addEventListener('click', () => { resetComposer(); renderAll(); });
+  $('#composerTitle').addEventListener('dblclick', () => resetComposer());
+
+  $('#newBtn').addEventListener('click', () => {
+    if (state.steps.length && !window.confirm('Начать новую сессию? Текущие шаги будут удалены.')) return;
+    state = { sessionName: '', buildInfo: '', sessionNotes: '', steps: [], nextId: 1 }; editingId = null; pendingShots = [];
+    els.sessionName.value = ''; els.buildInfo.value = ''; els.sessionNotes.value = ''; resetComposer(); saveLocal(); renderAll(); showToast('Новая сессия начата');
+  });
+  $('#loadBtn').addEventListener('click', () => els.jsonInput.click());
+  els.jsonInput.addEventListener('change', ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (f) loadJsonFile(f); });
+  $('#saveJson').addEventListener('click', () => {
+    downloadBlob(new Blob([JSON.stringify(exportPayload(), null, 2)], { type: 'application/json;charset=utf-8' }), `darkcolony-logic-test-${stamp()}.json`);
+    showToast('JSON сессии сохранён');
+  });
+  $('#reportBtn').addEventListener('click', () => {
+    const html = buildReportHtml(); downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), `darkcolony-logic-report-${stamp()}.html`);
+    showToast(`HTML-отчёт сохранён (${state.steps.length} шагов, ${state.steps.reduce((n, s) => n + s.shots.length, 0)} скриншотов)`);
+  });
+  $('#copyBtn').addEventListener('click', () => {
+    if (!state.steps.length) { showToast('Сначала добавьте хотя бы один шаг', 'warn'); return; }
+    copyText(buildChatText(), 'Текст теста скопирован — вставьте его в чат');
+  });
+
+  window.addEventListener('keydown', ev => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.code === 'Enter') {
+      const tag = (ev.target && ev.target.tagName) || '';
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || ev.target === document.body) { ev.preventDefault(); saveStep(); }
+    }
+    if (ev.code === 'Escape' && els.lightbox.classList.contains('show')) { els.lightbox.classList.remove('show'); els.lightboxImg.removeAttribute('src'); }
+  });
+
+  loadLocal(); updateSession(); resetComposer(); renderAll();
+})();
+</script>
+</body>
+</html>

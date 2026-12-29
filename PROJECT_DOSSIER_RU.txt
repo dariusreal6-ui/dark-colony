@@ -1,0 +1,914 @@
+================================================================================
+ DARK COLONY — ДОСЬЕ ПРОЕКТА И ИСТОРИЯ ЗАПРОСОВ
+ Состояние на 29.12.2026 (после диагностики и исправления высот/smoke)
+================================================================================
+
+0. КАК ЧИТАТЬ ЭТОТ ФАЙЛ
+-----------------------
+Файл описывает:
+  • что просил пользователь в хронологии;
+  • что реально есть в D:\DarkColony сейчас;
+  • как это работает (Rust-ядро, FFI, снапшоты, Unity-клиент, рендер, UI);
+  • что проверено, а что сломано/не проверено;
+  • где лежат ключевые файлы, логи и команды запуска.
+
+АКТУАЛЬНО ПОСЛЕ ПРОХОДА 29.12.2026: Play-mode smoke снова зелёный —
+errors=0, warnings=0, ready=True, moved=True, tick≈103–104 (два последних
+прогона). Причины прежнего красного smoke и высот найдены по логам:
+  • CornerAccum — struct, изменения height/цветов в RebuildLand терялись без
+    обратной записи corners[key]=ca; все углы оставались 0.012, центр 0.024
+    (ниже WaterLevel 0.025). Теперь GetTerrainHeight возвращает 0.351 у
+    колониста и 0.410 у дерева, GroundAudit даёт gap=0.000.
+  • Деревья ставились по центру клетки и без учёта mesh.bounds.min.y, поэтому
+    ствол был выше точки опоры; теперь высота берётся в (x,z) объекта за вычетом
+    bounds.min.y*scaleY.
+  • Тики не останавливались: шёл 20 Гц (см. отдельное расхождение в разделе 13),
+    но SmokePlay считал _elapsed от входа в Play, включая ~2.1–2.3 с до первого
+    кадра. Проверка «3.2 с» могла наступить до исполнения приказа (input_delay=2
+    тика). После сброса _elapsed на Ready и ожидания +6 тиков smoke стабильно
+    зелёный.
+  • Сетевой код по-прежнему отсутствует; проектная модель — в docs/NETWORK.md
+    и разделе 12 ниже.
+
+Разделы 8–11 ниже сохранены как история состояния ДО исправления. Резервная
+копия unity-client и core-rust (с сохранением путей) лежит в
+D:\DarkColony\backup\2026-12-29\; исходные red-логи — в
+backup\2026-12-29\root-logs-baseline\.
+
+Git в проекте не инициализирован (пользователь выбрал «продолжить без Git»).
+
+
+================================================================================
+1. ЧТО ЭТО ЗА ПРОЕКТ
+================================================================================
+Dark Colony — детерминированная колония-стратегия:
+  • вся симуляция — в Rust-крейте dark_colony_core (cdylib + rlib);
+  • клиент — Unity 6.7 LTS (6000.7.1f1), URP 17.7, uGUI, без сторонних пакетов;
+  • связь — C ABI (DllImport("dark_colony_core")), бинарные снапшоты DCRS/DCGM,
+    JSON-команды и JSON HUD-сводка;
+  • визуал, модели, шрифты и звук — процедурные (без импортированных ассетов);
+  • язык интерфейса — русский; логика игры — только в Rust.
+
+Корень: D:\DarkColony
+  core-rust\   Rust-ядро и тесты
+  data\        22 JSON-файла баланса
+  docs\        FFI.md (актуальный контракт)
+  tools\       build.ps1 (cargo test + release DLL -> Plugins)
+  unity-client\ Unity-проект
+  AGENTS.md    карта для разработчика (обновлена под единый мир)
+  README.md    старый обзор (частично устарел)
+  PROJECT_DOSSIER_RU.txt — этот файл
+
+Инструменты на машине:
+  Rust:  переносимый cargo/rustup в D:\PlanetColony\.tools (использует build.ps1)
+  Unity: D:\6000.7.1f1\Editor\Unity.exe (лицензия активна)
+  Unity Hub 4.0.4 запущен; проект unity-client добавлен в Hub.
+  Unity Hub / CUA работают; окно Unity открывается на DX11 через
+  -force-d3d11 (на DX12 в этой конфигурации Editor падал).
+
+
+================================================================================
+2. ЧТО ПРОСИЛ ПОЛЬЗОВАТЕЛЬ (ХРОНОЛОГИЯ ЗАПРОСОВ И СТАТУС)
+================================================================================
+
+2.1. Этап 1 — Rust-ядро
+Просьба: детерминированное ядро с системами (потребности, сон, стройка,
+производство, исследования, отряды, дипломатия-заглушки и т.п.), сборка DLL,
+тесты.
+Статус: ВЫПОЛНЕНО (исторически 20 тестов; позже архитектура переписана).
+Сохранилось: системы в core-rust/src/systems/*, ffi.rs, data-файлы.
+
+2.2. Этап 2 — Unity URP клиент
+Просьба: Unity-проект, C#-мост, локальный 3D-вид, глобальная карта, HUD/аудио,
+Editor-сборка сцены, проверка компиляции/смоука.
+Статус: ВЫПОЛНЕНО; позже интерфейс и мир несколько раз переделывались.
+Изначально было 7 секторов-«ромашка», локальный вид + Tab-карта; сейчас это
+заменено единым миром 160×120 (см. ниже).
+
+2.3. «Запусти мне игру» + исправления визуала
+Просьбы: бесшовный мир, колонисты, HUD; затем генерация в стиле Civilization
+V/VI, яркое дневное освещение, гладкий террейн, океан до горизонта,
+выразительные low-poly модели, полный нижний HUD, локализация инспектора,
+провинции с захватом за 1 день, крупные гексы.
+Статус: частично; многое переработано агентами позже. Ключевые результаты:
+  • мир переписан на Rust-агентом rust-core-2 на 160×120 и 27 провинций;
+  • 3×3 микро-сетка, микро-A*, continuous world coords;
+  • чанки 32×32, текстура земли, low-poly здания, тема UI;
+  • захват провинции за 240 тиков;
+  • Dev-панель F1;
+  • Tab-тактическая карта провинций (с ограничениями).
+Часть старых задач (например, идеальная «бесшовная» вода и тактическая карта
+без оговорок) осталась неполной.
+
+2.4. «Почему только 7 гексов / что за 2D-сетка / вырезай всё лишнее»
+Причина: старый GlobalMap3DRenderer рисовал 7 больших контурных гексов-
+секторов, дороги, кольцо выбора, чёрный диск-подложку. Это был оверлей, а не
+сгенерированная суша.
+Что сделано: GlobalMap убран из сцены и потока GameBootstrap; Tab теперь
+сбрасывает камеру; fog-слои старого локального вида отключены; мир стал
+единым (DCRS world). Позже Tab вернули как тактический режим уже нового мира
+(без старой диорамы).
+
+2.5. «Жёсткое вырезание старой секторной логики, 160×120 с двухуровневой
+микро-сеткой, анимированные гуманоидные колонисты, Dev-панель F1»
+Статус: ВЫПОЛНЕНО агентами:
+  • rust-core-2: единый Sector 160×120, 27 провинций, микро-сетка 3×3,
+    A* 480×360, разведение стартовых колонистов, continuous render coords,
+    исправлен do_move_kind для соседней клетки, 26 тестов, release DLL;
+  • unity-render: адаптация Bridge/SnapshotReader/GameBootstrap/Camera под
+    новый DCRS/DCGM, чанки 32×32 земли и воды, _EdgeFade, яркая земля,
+    тактический Tab-режим, smoke с реальным ORDER_MOVE;
+  • ui-dev: нижний HUD, ростер, журнал, карточка колониста, 24 кнопки графика,
+    скрытие инспектора, локализация, DevDebugPanel, команда «Идти»;
+  • lowpoly-2: low-poly меши 10 новых типов, 17 индивидуальных силуэтов зданий,
+    новая шляпа/плащ/конечности колониста, палитра бронза/графит/золото;
+  • ui-style-2: HUD в тёплой бронзово-графитовой палитре из референса
+    D:\PlanetColony\planet-colony\scripts\ui\ui_theme.gd, исправления наложений;
+    DevDebugPanel по F1.
+После этих работ smoke проходил: errors=0, warnings=0, moved=True.
+
+2.6. «Проверь интерфейс, сделай выделение колонистов, low-poly модели,
+посмотри стиль в D:\PlanetColony\planet-colony\scripts\ui»
+Статус: частично/в основном выполнено:
+  • добавлен экранный picking юнита (CameraController.TryPickUnit);
+  • low-poly модели и стиль реализованы агентами;
+  • UI проверен запуском игры (скриншоты): HUD отображается, ошибок UI в логе нет;
+  • реальный клик мышью через автоматизацию CUA не прогнан (система сообщала
+    USER_ACTIVE — недавний ввод пользователя).
+
+2.7. «Два бага: нет выделения юнита при клике; нет текстур земли (тёмная
+однотонная поверхность)»
+Причины/фиксы:
+  ВЫДЕЛЕНИЕ (CameraController.cs):
+    – старый ClickLocal сначала делал RaycastCell (лимит 600 ед.) и только потом
+      искал юнита по макро-клетке → при дальнем обзоре луч не доставал, выбор
+      сбрасывался; микро-смещения не учитывались; IsPointerOverGameObject мог
+      блокировать клик из-за любого декоративного UI-элемента.
+    – исправлено: TryPickUnit ПЕРВЫМ (до raycast), экранный picking ближайшего
+      юнита по continuous RenderX/RenderY (радиус 46px * Screen.height/1080),
+      raycast до 3000, PointerOverInteractiveUi (блокируют только Selectable и
+      ScrollRect). Кольца привязаны к pos.x/pos.z.
+  ЗЕМЛЯ (ColonyLit.shader, WaterURP.shader, HexWorldRenderer.cs):
+    – в ForwardLit не было ZWrite On → вода (Transparent, ZWrite Off) ложилась
+      поверх суши и красила её в тёмно-синий; у меша суши не было UV/текстуры;
+      ориентация треугольников/нормалей была неверной.
+    – исправлено: ZWrite On + ZTest LEqual в ColonyLit; вода renderQueue=1980
+      (до суши) + ZTest LEqual; RebuildLand теперь задаёт mesh.uv и нормали
+      вверх; генерируется процедурная цветная текстура земли
+      (трава/тёмный лес/песок/камень + мелкая текстура) и albedo берётся из
+      неё в ColonyLit (_MainTex, _UseTexture, _TextureStrength).
+  Проверка: Play-скриншот показал яркую зелёную текстурированную сушу (до
+  следующих правок высот); BuildMainScene — 0 предупреждений; smoke тогда был
+  0/0. Клик мышью вживую автоматизация не подтвердила (см. 2.6).
+
+2.8. ПОСЛЕДНИЙ ЗАПРОС: «Объекты всё ещё висят в воздухе» — синхронизация
+высоты поверхности, pivot/ground offset, пикинг с учётом Y, лог terrainY и
+Renderer.bounds.min.y, Play-проверка.
+Статус: ЧАСТИЧНО, SMOKE СЛОМАН (см. разделы 8–9).
+Что сделано:
+  • в RebuildLand сохраняются фактические высоты центров и углов меша
+    (_heightCenter, _heightCorner);
+  • добавлен GetTerrainHeight(wx,wz) — барицентрическая интерполяция по тому же
+    треугольнику «центр + 2 угла», что строится в меше;
+  • CellTop(x,y) теперь берёт GetTerrainHeight по центру клетки;
+  • колонисты каждый кадр получают Y=GetTerrainHeight(wx,wz) по continuous
+    RenderX/RenderY; CameraController.UnitWorld использует ту же высоту;
+  • кольца: pos.y + 0.038/0.048; ноги (Cube с pivot в центре) опущены на
+    limbY*0.5 (раньше висели на ~0.17+);
+  • здания ставятся на минимальную высоту среди клеток footprint; добавлен
+    цоколь/фундамент Cube 0.62 высотой, уходящий на ~0.59 ниже основания;
+  • тактический overlay переведён на CellTop/GetTerrainHeight;
+  • добавлен LogGroundAudit с логом terrainY, нижней границы меша и gap.
+Результат: появился GroundAudit, но:
+  • terrainY у колониста в (96,40) = 0.018, у дерева = 0.021 — подозрительно
+    низко (похоже на WaterLevel/неверный гекс), gap колониста 0.000,
+    gap дерева 0.305 (дерево всё ещё выше поверхности);
+  • Play-mode smoke СНОВА ПАДАЕТ: MOVE_ORDER_DID_NOT_MOVE.
+  • Причина регрессии движения и неверного terrainY не найдена; последние
+    правки не откатывались. Это главный незакрытый баг.
+
+2.9. Прочие короткие сообщения: «Продолжай», «Отдай агентам задачи и делай»,
+«Делай», «Все пункты готовы?», «Проверь работоспособность интерфейса…» —
+все они относились к перечисленным выше работам; агенты (team tasks 1–5)
+привлекались, их результаты вошли в проект и этот файл.
+
+
+================================================================================
+3. RUST-ЯДРО: СОСТОЯНИЕ И АРХИТЕКТУРА
+================================================================================
+Каталог: D:\DarkColony\core-rust
+Cargo.toml:
+  package dark_colony_core 0.1.0, edition 2021, rust-version 1.80
+  features: default = ["dev_tools"], dev_tools = []
+  dependencies: serde (derive), serde_json
+  profile.release: lto thin, codegen-units 1, panic unwind
+  crate-type: cdylib + rlib
+
+Модули (src):
+  lib.rs        step(): process_due_commands → regen → movement → needs →
+                schedule → wildlife → gather → teach → combat → construction →
+                production → research → colony → visibility → squad → province
+  world.rs      Cell, SectorCell, Sector, Planet, Province, Unit, Building,
+                Colony, WorkTask, Den, Animal, Squad, Duel, WorldState.
+  generator.rs  единый мир 160×120, 27 провинций, климат/биомы/руды/старт.
+  data.rs       загрузка 22 JSON (GameData), геттеры конфига.
+  commands.rs   Command, enqueue/execute/process, query_actions, ui_state_json;
+                dispatch кучи команд; dev_tools-хук в начале dispatch.
+  dev_tools.rs  feature-gated чит-команды (см. 3.5).
+  ffi.rs        C ABI: dc_world_create/destroy, dc_enqueue_command_json,
+                dc_tick, dc_get_render_snapshot, dc_get_global_map_snapshot,
+                dc_get_query_actions_json, dc_get_last_result_json,
+                dc_get_ui_state_json, dc_world_tick, dc_world_seed,
+                dc_state_hash, dc_last_error, dc_api_version (0x00010001).
+  snapshot.rs   DCRS (мир) и DCGM (тактическая карта), таблицы, province table.
+  pathfinding.rs A* по микро-сетке 480×360.
+  hash.rs, rng.rs (DetRng), systems/* (см. 3.3).
+
+3.1. Модель мира (после rust-core-2)
+  • Planet.sectors = ровно ОДИН Sector id=0, width=160, height=120 (19 200
+    макро-клеток). Старая 7-секторная «ромашка» удалена из генератора и
+    основных систем.
+  • Planet.provinces — 27 провинций (id 1..27; диапазон 24–30 задаётся
+    конфигом world.provinces): owner, contesting_faction_id, control_progress,
+    owner_presence, challenger_presence, cells, neighbors, biome, threat,
+    is_capital. SectorCell.province_id (0 = океан/незаселено).
+  • config.json: sector_count = 27, sector.width = 19, sector.height = 19? —
+    ВАЖНО: итоговая конфигурация после переписывания генератора задаёт мир
+    160×120 через новый генератор; в data\config.json лежат актуальные поля
+    (world.provinces=27; см. файл). Если сомневаетесь — смотрите generator.rs
+    и data/config.json, они источник истины.
+  • Старт: столичная колония игрока 1; 3 колониста в разных соседних
+    макро-клетках и на разных микро-слотах (напр., макро 96,40 / 97,40 /
+    98,40 для seed 20261225; micro-слоты (1,2),(0,1),(2,1)).
+  • Стартовые гарантии: прибрежная зона, wood/stone/berries/clay в радиусе 2,
+    в столичной провинции нет iron/gold.
+
+3.2. Генерация (generator.rs)
+  • Чистая функция (seed,x,y): континент с океанской каймой, климатические
+    пояса (9 биомов), cliffs/mountain/forest/lowland/land, ridge-foot руды,
+    поверхностные серии (clay/quartz_sand и т.д.), камни, ягоды, логова.
+  • 27 провинций: farthest-point сиды + multi-source BFS по главному
+    проходимому компоненту → каждая провинция связна, граф соседства связен.
+  • Залежи 1–3 связных гекса, одинаковый amount на гекс; forest ⇒ wood;
+    cliffs непроходимы height≥5; ресурсы не на портах/переходах.
+  • Мир ~31–36% суши, доминирующий континент ≥70% суши.
+
+3.3. Микро-сетка и движение
+  • Каждый макро-гекс = 3×3 микро-клеток; мир = 480×360 микро-клеток.
+  • Unit: mx/my (0..2), micro_path: Vec<Cell> (глобальные микро-координаты),
+    cell = макро; render_pos = непрерывные world coords. is_moving()/next_cell()
+    сохранены для остальных систем.
+  • pathfinding.rs: A* (BinaryHeap, 8 соседей, без срезания углов, max_climb,
+    occupancy); один юнит = одна микро-клетка; занятые обходятся; здание
+    блокирует свою макро-клетку; если целевая занята — goal_adjusted на
+    соседнюю.
+  • systems/movement.rs: микро-шаги (1 шаг = 1/3 макро), перестройка при
+    блокировке, ожидание, move_progress, непрерывный render_pos.
+  • Команды move/attack_move всегда идут через issue_move (включая соседнюю
+    макро-клетку); gather/build/produce имеют shortcut при работе с соседней.
+  • travel упрощён под один мир (sector_id=0); старые multi-sector проверки в
+    основном удалены/заменены.
+
+3.4. Провинции и захват (systems/province.rs)
+  • Присутствие считается по province_id клетки юнита/здания:
+    мирный юнит +1.0, боец отряда (squad_id!=0) +1.5, обычное здание +0.5,
+    town_hall/главное здание +3.0.
+  • Перевес другой фракции: control_progress растёт на 1/240 за тик (240 тиков
+    при 10 Гц = 1 игровой день). При 1.0 владелец меняется, прогресс/претендент
+    сбрасываются. При потере перевеса прогресс плавно снижается (в 2 раза
+    быстрее); contesting_faction_id обнуляется при нуле.
+  • Начальный владелец провинции: столичная = 1, остальные 0 (нейтральные).
+  • Тест province_spec: 120 тиков → прогресс ~0.5, владелец не меняется;
+    240 тиков → аннексия; потеря преимущества → откат.
+
+3.5. Dev-команды (src/dev_tools.rs, feature dev_tools)
+  • dev_reveal_all — переключить весь туман войны (explored_by/visible_by и
+    world.explored);
+  • dev_add_resources — +500 каждого ресурса игроку;
+  • dev_spawn_unit — заспавнить колониста в клетке (params.sector, target_cell);
+  • dev_spawn_building — мгновенно добавить здание (params.building, sector,
+    target_cell) через add_building с work_required=0.
+  • Без feature dev_tools код вырезан; dispatch возвращает unknown command.
+
+3.6. Снапшоты (snapshot.rs / docs/FFI.md)
+  DCRS (dc_get_render_snapshot):
+    – отдаёт ВЕСЬ МИР: sector_id в заголовке = 0 (для -1 в старом коде был
+      алиас; актуально смотрите ffi.rs), width=160, height=120, flags=3.
+    – клетки row-major 160×120; reserved (offset 31) = province_id (1..27,
+      0=океан); terrain/height/passability/resource/deposit/building/fog.
+    – юниты, здания, залежи — в мировых offset-координатах; у юнитов
+      cell_x/cell_y = макро, next_x/next_y = следующий макро-шаг,
+      render_x/render_y = непрерывные offset-координаты (центр макро = целое,
+      смещения 0/±1/3); Unity переводит: OffsetToWorld(cell) +
+      ((render_x-cell_x)*Sqrt3, 0, (render_y-cell_y)*1.5).
+    – после залежей: province_count u32 + count×24 байта:
+      id, owner, contesting_faction_id, control_progress, owner_presence,
+      challenger_presence.
+  DCGM (dc_get_global_map_snapshot):
+    – 1 world-sector (49 байт + 0 соседей + 160×120×6 мини-клеток; reserved
+      мини-клетки = province_id), затем province table, здания, юниты, маршруты.
+    – старый GlobalMap3DRenderer рассчитан на 7 секторов и НЕ используется
+      для нового мира (скрыт; тактическая карта реализована в HexWorldRenderer).
+  Подробная побайтовая раскладка — D:\DarkColony\docs\FFI.md (переписан
+  rust-core-2 под новую модель).
+
+3.7. Тесты и сборка
+  tests:
+    ffi_spec.rs (2), generator_spec.rs (6), province_spec.rs (2),
+    simulation_spec.rs (11), world_stats.rs (1) + lib unit-тесты (4).
+    Последний известный зелёный прогон: 26/26, без предупреждений;
+    release DLL: 2 999 392 байта, скопирована в
+    unity-client\Assets\Plugins\x86_64\dark_colony_core.dll (29.12.2026 01:28).
+  Команда: powershell.exe -NoProfile -ExecutionPolicy Bypass -File
+           D:\DarkColony\tools\build.ps1
+  (build.ps1 запускает cargo test -> cargo build --release -> копирует DLL).
+  Внимание: PowerShell-обёртка иногда возвращает code 1 из-за stderr cargo,
+  хотя тесты/сборка успешны — смотрите итоговые строки test result и OK: DLL.
+
+
+================================================================================
+4. UNITY-КЛИЕНТ: СОСТОЯНИЕ И АРХИТЕКТУРА
+================================================================================
+Проект: D:\DarkColony\unity-client
+Версия Editor: 6000.7.1f1 (Unity 6.7 LTS), URP 17.7.0, uGUI 2.7.0.
+Сцена: Assets\Scenes\MainScene.unity — генерируется BuildMainScene.CreateScene.
+Запуск: Unity Hub -> unity-client -> Editor D:\6000.7.1f1\Editor\Unity.exe;
+рекомендуется DX11: Unity.exe -force-d3d11 -projectPath D:\DarkColony\unity-client.
+На DX12 ранее были падения Editor при Play (ConstantBuffersD3D12).
+
+4.1. Bridge (Assets\Scripts\Bridge)
+  NativeCore.cs       DllImport, SafeHandle WorldHandle, EnsureApi, CreateWorld,
+                      queue JSON, tick, чтение DCRS/DCGM/UI/actions в буферы.
+  SnapshotReader.cs   парсеры DCRS (мир 160×120, ProvinceId в reserved,
+                      Local.Provinces, юниты с RenderX/RenderY) и DCGM
+                      (1 sector + province table, здания/юниты/маршруты).
+                      Структуры: LocalCellData, UnitData, BuildingData,
+                      DepositData, ProvinceData, LocalSnapshot, GlobalSectorData,
+                      GlobalBuildingData, GlobalSnapshot, RouteData.
+  GameBootstrap.cs    Start: создать мир, прочитать DCGM, CurrentSector =
+                      capital, DCRS; Bind рендера/камеры/HUD/audio;
+                      Update: accumulator 10 Гц, maxTicksPerFrame 5, pause/speed
+                      1x/2x/3x, Alpha, команды, RefreshUiState каждые 0.15с;
+                      методы: SendCommand, OrderSelectedAtCell, TryBuildAt,
+                      ExploreSector, TravelSelectedToSector, EnterSector,
+                      WorldToProvinceLocal (origin-фикс DCRS), SetMapView/
+                      ToggleMapView (тактический режим), Notify.
+  CommandJson.cs      билдеры JSON-команд (Create, BuildParams, ExploreParams,
+                      Escape).
+  MiniJson.cs         маленький JSON-парсер и JsonValues helpers.
+  ВАЖНО про координаты: Rust DCRS-грид = globalOffset - (minx,miny); origin
+  восстанавливается в GameBootstrap.WorldToProvinceLocal из Global; без него
+  ПКМ/«Идти»/стройка/dev-spawn уходили не в ту клетку. Origin-фикс уже внесён
+  (подтверждён движением в smoke до правок высот).
+
+4.2. Мир и рендер (Assets\Scripts\World)
+  HexMetrics.cs       pointy-top odd-r; Sqrt3, CellRadius=1, OuterRadius=1.65,
+                      BaseHeight=0.12, HeightScale=0.32, WaterLevel=0.025;
+                      OffsetToWorld, CellCenter, Corner, AxialToWorld,
+                      AxialToOffset, OffsetToAxial, MapCenter, WorldToOffset;
+                      TerrainColor (lowland/land/forest/hills/mountain/cliffs/
+                      peaks/water), ResourceColor; таблицы 17 зданий и футпринтов.
+  HexWorldRenderer.cs Ядро визуала (~83 КБ):
+    – EnsureRoot: LocalWorldVisuals, корень масштабируется OuterRadius=1.65;
+      чанки суши 32×32 (SmoothLand_x_y, MeshCollider на чанк), чанки воды
+      32×32 (Water_x_z, UV для _EdgeFade); tactical overlay.
+    – RebuildLand: высоты/цвета вершин из DCRS (сглаживание углов),
+      треугольники «центр + 2 угла», UV, нормали вверх; сохраняет
+      _heightCenter/_heightCorner для GetTerrainHeight.
+    – GetTerrainHeight(wx,wz): барицентрическая интерполяция по фактическому
+      треугольнику меша (НО: в последнем прогоне даёт подозрительные 0.018–
+      0.021 в точках юнитов/деревьев; см. известные баги).
+    – BuildTerrainDetail: процедурная текстура 256×256 (трава/лес/песок/
+      камень + шум/штрихи); _landMat использует _MainTex, _UseTexture=1,
+      _TextureStrength=1.
+    – BuildWaterChunks: вода чанками 32×32 вокруг мира (margin 26), UV-края
+      для альфа-затухания; _waterMat.renderQueue=1980, ZTest LEqual.
+    – BuildStaticPropMatrices: деревья (TreePine/TreeRound), скалы/камни
+      (Sphere), горные шпили (MountainSpire), рудные жилы (OreVein), кольца
+      руд; позиции по CellTop/GetTerrainHeight.
+    – UpdateBuildings: 17 типов, для каждого свой набор частей (PartBucket:
+      mesh+material+shadows, AddPart, Roof, Glow, Part); фундамент Cube
+      1.06w×0.62 вниз от bc=minTop; высоты BuildingHeight/BodyHeight;
+      полосы прогресса строительства/производства.
+    – UpdateUnits: 3 колониста; continuous позиция по RenderX/RenderY;
+      тело, плащ, голова, шляпа, лента, конечности (ColonistAnimator.Pose);
+      кольца базы (pos.y+0.038) и выделения (pos.y+0.048); DrawMeshInstanced.
+    – UpdateHighlights: hover/selected building/deposit/ghost ок/не ок
+      HexRing; Alt-кольца руд; высоты через CellTop.
+    – DrawInstanced: Graphics.DrawMeshInstanced с pre-multiply
+      _worldRoot.localToWorldMatrix; батчи до 1023.
+    – UpdateFog: сейчас старые fog-слои отключены (мир виден сразу).
+    – Tactical (Tab/MapView): BuildTactical/UpdateTactical — overlay-чанки
+      с окраской провинций по владельцу, HexRing-границы, TextMesh-плашки
+      «Провинция N / фракция / Захват|Удержание %», кубы зданий, маркеры руды,
+      укрупнённые юниты; мелкие объекты/деревья скрываются.
+    – LogGroundAudit: один раз логирует terrainY, meshBottomY, gap для
+      колониста/дерева/здания.
+  CameraController.cs орбитальная RTS-камера, WASD/стрелки, Q/E, СКМ-панорама,
+      колесо (20..1300, старт 420 для 160×120), наклон 56°, FOV 42, far 2600;
+      ПКМ — OrderSelectedAtCell; ЛКМ — ClickLocal; рамка — SelectBox;
+      TryPickUnit (screen-space), PointerOverInteractiveUi, RaycastCell
+      (Raycast 3000, collider SmoothLand*), WorldToOffset(...OuterRadius);
+      UnitWorld использует GetTerrainHeight; Esc, F поворот призрака;
+      auto-переключение тактики при сильном отдалении (если Global.SectorCount>1
+      — для нового мира обычно не срабатывает).
+  MeshFactory.cs      процедурные меши: Cube, Cylinder, Cone, Sphere, HexRing,
+      Disc, Quad; TreePine, TreeRound, MountainSpire, OreVein, Hat, HatBand,
+      Cloak; RoofPitched, RoofPyramid, RoofArched, Tower, Chimney, Tent, Kiln,
+      MineEntrance, Anvil, Gear; AppendHexPrism; Finish/AppendMesh.
+  ColonistAnimator.cs процедурные позы: Evaluate(animState,time,id,moveSpeed)
+      → bob, legL/R, armL/R, lean, tool (сон/отдых/еда/ходьба/работа/переноска/
+      покой).
+
+4.3. Старый GlobalMap3DRenderer (Assets\Scripts\GlobalMap)
+  Рассчитан на старую 7-секторную диораму (33-байтовый sector record старого
+  DCGM, крупные контурные гексы, дороги, SelectionLine, DioramaSea и т.д.).
+  В новой сцене НЕ используется: BuildMainScene не создаёт GlobalMap,
+  boot.globalMap=null, SetMapView всегда false/hide. Файл остаётся в проекте
+  как legacy-код и не должен влиять на новый мир. Тактический Tab теперь
+  реализован в HexWorldRenderer (см. 4.2).
+
+4.4. Интерфейс (Assets\Scripts\UI\GameHudController.cs, ~74 КБ)
+  Палитра из референса ui_theme.gd (D:\PlanetColony\planet-colony\scripts\ui):
+    фон #100d0a/#14110d/#1a1510, золото #c8a35a/#e3c37a, бронза #8a6a3a,
+    текст #e8dcc4/#f6ecd6/#b6a98d, кровь #b8432f, амбра #d99a4e.
+  Хелперы: Rgb, Accent, Diamond, Border, PanelChrome (двойная рамка),
+    Header/Shadowed, Button (тёплый фон+золотая кромка+ColorBlock), Window,
+    Slider, Label.
+  Верхняя панель: 8 карточек ресурсов (title+value), бренд DARK COLONY,
+    прогресс исследования, Пауза/1x/2x/3x, Карта Tab, Звук, дата/время.
+  Нижняя панель: anchorMin=anchorMax=(0.5,0), pivot=(0.5,0),
+    anchoredPosition=(0,12), size 1920×160; кнопки Колония, Отряд, Идти, Стоп,
+    Держать, Патруль, Атака, Строительство, Технологии, Расписание; журнал
+    справа внизу (ограничение 3 строки, Truncate); ростер колонистов (до 9
+    кнопок, выбранные золотые); легенда графика.
+  Карточка колониста слева (344×400): имя/возраст, действие, 4 полосы
+    (Здоровье, Голод, Радость, Усталость) с %; 4 вкладки Обзор/Навыки/Работы/
+    График; вкладка «График» — сетка 24 цветных кликабельных кнопок-часов
+    (сон синий, работа оранжевая, отдых зелёный, свободно серый), клик шлёт
+    set_schedule для выбранного.
+  Правый инспектор: скрывается, когда выбран колонист (карточка слева);
+    иначе провинция (владелец, присутствие, удержание/захват %, часы),
+    здание, залежь. Локализация: female/male, навыки (intellect/intellectual,
+    construction и др.), экипировка (armour/armor, footwear, headgear/headwear,
+    weapon, tool), приказы, биомы, ресурсы/цены, предметы.
+  Окна: Строительство (17 строк, [Категория] Название, цена, статус, описание
+    2-й строкой; 880×830 сдвинуто от верхней панели), Технологии (статусы
+    Изучено/В очереди/Заблокировано/Доступно, цена/время), Расписание
+    (24 часа + 12 приоритетов), Отряды (сформировать 2–10, выбрать/стоп/
+    держать/на карту), Звук (3 слайдера).
+  Кнопки команд: «Стоп» → stop; «Держать» → hold_position; «Патруль» →
+    patrol (2 точки по клетке первого выбранного); «Атака» → attack по
+    первому врагу в секторе; «Идти» → OrderSelectedAtCell(HoverCell);
+    «Колоня» → SetMapView(false); «Отряд» → окно отрядов; «Расписание» → окно.
+  ShowToast/ShowFatal, OnViewChanged, RefreshAll каждые 0.12с.
+
+4.5. DevDebugPanel (Assets\Scripts\Debug\DevDebugPanel.cs, 93 строки)
+  Весь файл под #if UNITY_EDITOR || DARK_COLONY_DEV.
+  Компонент добавляется в BuildMainScene на GameRoot. Свой Canvas
+  sortingOrder=1000. Открывается/закрывается по F1.
+  Кнопки: «Туман войны Вкл/Выкл» (dev_reveal_all), «Скрыть HUD (чистый экран)»
+  (Canvas.enabled), «Открыть всю карту» (dev_reveal_all + ToggleMapView),
+  «+500 ресурсов» (dev_add_resources), «Спавн колониста под курсором»
+  (dev_spawn_unit), «Мгновенная постройка под курсором» (dev_spawn_building;
+  тип = GhostType или house). Стилизована под бронзовую палитру; кнопки
+  теперь корректно дочерние панели (F1 скрывает всё).
+
+4.6. Аудио (UI\AudioManager.cs)
+  Пулы Music/Ambient/SFX (8), процедурные клипы, громкость в PlayerPrefs
+  dc.volume.*, методы Bind/GetVolume/SetVolume/PlaySfx/PlayMusic.
+
+4.7. Шейдеры (Assets\Shaders)
+  ColonyLit.shader      URP lit для земли/объектов/зданий; vertex color,
+                        emission, smoothness/metallic; _MainTex/_UseTexture/
+                        _TextureStrength (цветная текстура земли); ZWrite On,
+                        ZTest LEqual, Cull Off; passes ForwardLit/ShadowCaster/
+                        DepthOnly; ambient floor; инстансинг.
+  WaterURP.shader       прозрачная вода: depth-based shallow→deep, пена,
+                        fresnel, солнечные блики; _EdgeFade (UV альфа-край);
+                        ZWrite Off, ZTest LEqual, renderQueue 1980 (до суши).
+  CloudFog.shader       двухслойный шумовой туман по маске; сейчас в новом
+                        мире не используется (fog-слои отключены).
+  AdditiveLineURP.shader светящиеся кольца/линии (кольца выделения, hover,
+                        ghost, tactical border).
+  TacticalOverlay.shader полупрозрачная окраска провинций в тактическом режиме.
+  (старый GlobalMap использует свои материалы из ColonyLit/AdditiveLine.)
+
+4.8. Editor (Assets\Editor)
+  BuildMainScene.cs:
+    - ConfigureRenderPipeline: URP pipeline PC_RPAsset (depth/opaque, shadow95,
+      MSAA2, renderScale1), GraphicsSettings, QualitySettings, Linear.
+    - ConfigureEnvironment: без skybox, Trilight ambient (sky .65,.80,.96,
+      equator .50,.63,.74, ground .25,.28,.24), fog off.
+    - CreateCamera: Main Camera, FOV42, far 700? (см. текущий код; камера-
+      контроллер ставит far 2600), HDR/MSAA, URP AdditionalData, SMAA High,
+      post-processing, background sky blue.
+    - CreateLight: «Sun — bright morning» 1.8, тёплый (1,.91,.77), Soft shadows
+      0.68; Cool rim fill .34.
+    - ConfigurePostProcessing: ACES, Bloom 0.48/1.05, Vignette .17,
+      ColorAdjustments PostExposure .40, contrast 8, saturation 10.
+    - CreateGameRoot: GameRoot + GameBootstrap + LocalWorld(HexWorldRenderer) +
+      AudioManager + DevDebugPanel; GlobalMap НЕ создаётся (legacy убран).
+      seed=20261225, dataDirectory=D:\DarkColony\data, playerId=1,
+      fixedTickRate=10, maxTicksPerFrame=5.
+    - CreateCanvasAndEventSystem: Canvas 1920×1080 ScaleWithScreenSize match .5,
+      GraphicRaycaster, GameHudController, EventSystem+StandaloneInputModule.
+    - Save Scene Assets/Scenes/MainScene.unity, EditorBuildSettings, logs
+      DARKCOLONY_BUILD_MAIN_SCENE_OK. ValidateScene проверяет ссылки (без
+      globalMap).
+  SmokePlay.cs:
+    - [InitializeOnLoad], Run(): SessionState flag, подписка на
+      EditorApplication.update/logMessageReceived (Reload Domain может быть
+      выключен), открывает сцену, EnterPlaymode.
+    - Через 0.5с после Ready: выбирает всех player-юнитов через
+      worldRenderer.SetSelectedUnits, цель = (first.CellX+2, first.CellY)
+      (или +2 по Y, если клетка занята/непроходима), вызывает
+      OrderSelectedAtCell.
+    - Через 3.2с сравнивает сигнатуру юнитов (CellX/Y, Next, MoveProgress);
+      если не изменилась — Errors.Add("MOVE_ORDER_DID_NOT_MOVE ...").
+    - Переключает тактический режим (Tab-метод), возвращает; пишет
+      D:\DarkColony\unity-smoke-report.txt, лог DARKCOLONY_SMOKE_STATE/DONE,
+      выходит с кодом по числу ошибок проекта. Внутренняя ошибка
+      UnityEditor.Search фильтруется.
+    - В batchmode ScreenCapture файл не создаёт.
+
+4.9. Управление в игре
+  WASD/стрелки — панорама; Q/E — вращение; СКМ-перетаскивание — панорама;
+  колесо — зум (20..1300; старт 420); ЛКМ — выбрать колониста (screen-space
+  picking) / здание / залежь; Shift+ЛКМ — добавить/убрать; ЛКМ рамкой —
+  выбрать колонистов; ПКМ — умный приказ (gather по ресурсу, иначе move) /
+  постановка призрака стройки; F — повернуть призрак; Esc — отмена
+  призрака/выделения; Alt — кольца руд; Tab — тактический режим провинций
+  (в новом мире overlay в HexWorldRenderer), повторный Tab — назад; Space —
+  пауза; 1/2/3 — скорость; F1 — DevDebugPanel; кнопки HUD — команды/окна.
+
+
+================================================================================
+5. ДАННЫЕ (data\)
+================================================================================
+22 JSON: biomes, buildings, calendar, colonists, colonist_origins, colony,
+combat, config, factions, items, names, needs, recipes, resources, schedule,
+settlement_actions, skills, tech_tree, terrain, visual, wildlife,
+work_priorities.
+  buildings.json — 17 зданий; recipes.json — 43; biomes — 9; resources — 40;
+  skills — 12; techs — 13; factions — 3.
+  config.json — planet/world параметры (в т.ч. 27 провинций и мир 160×120 —
+  смотрите фактические поля после переписывания; generator.rs — источник
+  истины), tick.rate=10, скорость и т.п.
+  terrain.json: water/lowland/land/forest/hills/mountain/cliffs/rock_peaks
+  (height/passable).
+  Ресурсы конечные (wood/iron/coal/gold/copper_ore/tin_ore/metal/stone/clay/
+  quartz_sand/salt/peat/healing_herbs/berries) и производимые (food, research,
+  planks, iron_ingot, инструменты, броня, одежда, еда и т.д.).
+
+
+================================================================================
+6. СБОРКА, ЗАПУСК, ЛОГИ, ПРОВЕРКА
+================================================================================
+Rust:
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\DarkColony\tools\build.ps1
+  (cargo test -> cargo build --release -> копирование DLL в
+   unity-client\Assets\Plugins\x86_64\dark_colony_core.dll)
+Unity build/scene:
+  $unity='D:\6000.7.1f1\Editor\Unity.exe'
+  Start-Process -Wait $unity -ArgumentList '-batchmode','-quit','-projectPath',
+    'D:\DarkColony\unity-client','-executeMethod',
+    'DarkColony.EditorTools.BuildMainScene.CreateScene',
+    '-logFile','D:\DarkColony\unity-build.log'
+Play-mode smoke (без -quit; сам выходит):
+  Start-Process -Wait $unity -ArgumentList '-batchmode','-projectPath',
+    'D:\DarkColony\unity-client','-executeMethod',
+    'DarkColony.EditorTools.SmokePlay.Run',
+    '-logFile','D:\DarkColony\unity-smoke.log'
+  Результат: D:\DarkColony\unity-smoke-report.txt
+Логи/отчёты:
+  D:\DarkColony\unity-build.log        (последний BuildMainScene)
+  D:\DarkColony\unity-smoke.log        (последний smoke, GroundAudit здесь)
+  D:\DarkColony\unity-smoke-report.txt
+  D:\DarkColony\unity-client\Logs\Editor.log  (интерактивный Play)
+  D:\DarkColony\unity-init.log         (инициализация проекта)
+Интерактивный Play (для ручной проверки):
+  Hub/Unity или: Unity.exe -force-d3d11 -projectPath D:\DarkColony\unity-client
+  В Editor открыть Assets/Scenes/MainScene.unity, нажать Play.
+  На DX12 Editor падал; DX11 стабильнее.
+  CUA-клики в Game view часто не доходили до Input UnityEngine (Editor chrome
+  кликается, игровое поле — не всегда); реальный клик мышью пользователя
+  работает/проверяется вручную. Автотест выделения кликом отсутствует.
+
+
+================================================================================
+7. ПОСЛЕДНИЕ ПОДТВЕРЖДЁННЫЕ РЕЗУЛЬТАТЫ (до правок высот)
+================================================================================
+  • Rust: 26/26 тестов зелёные; release DLL 2 999 392 байта.
+  • BuildMainScene: BUILD_EXIT=0, DARKCOLONY_BUILD_MAIN_SCENE_OK, warnings=0.
+  • Smoke: SMOKE_EXIT=0, errors=0 warnings=0, ready=True, mapView=False,
+    sector=0, tick≈70, units=3, buildings=0, moved=True, order=True,
+    before: 1@96,40 / 2@97,40 / 3@98,40; after: 1@97/98,40 ... — движение
+    реально работало; тактический режим включался/выключался без ошибок.
+  • В Play-скриншотах: HUD в бронзовой теме на месте; после фикса воды/текстур
+    суша стала яркой зелёной с текстурой. Оставались: квадратный/ромбовидный
+    край воды, крупный масштаб обзора (камера 420), не проверенный кликом
+    picking.
+  • Модели: 17 зданий с индивидуальными деталями; колонист с шляпой/плащом/
+    конечностями и анимацией; декоративные акценты и фундаменты добавлены.
+
+================================================================================
+8. ТЕКУЩЕЕ СОСТОЯНИЕ ПОСЛЕ ПРАВОК ВЫСОТ (29.12.2026, самый свежий)
+================================================================================
+Rust-ядро и DLL не менялись с момента зелёного прогона (26 тестов, DLL
+2 999 392 байт, 01:28). Последние изменения — только Unity C#/шейдер:
+  CameraController.cs:
+    – UnitWorld теперь вычисляет Y через worldRenderer.GetTerrainHeight(wx,wz);
+    – ClickLocal: TryPickUnit до raycast, Raycast 3000,
+      PointerOverInteractiveUi; Shift-выделение;
+    – SelectBox использует UnitWorld.
+  HexWorldRenderer.cs:
+    – _heightCenter/_heightCorner; GetTerrainHeight (барицентрика);
+    – CellTop => GetTerrainHeight по центру клетки;
+    – RebuildLand: UV, нормали вверх, цветная процедурная текстура,
+      сохранение высот; фонд/цоколь зданий, top=minTop по footprint;
+    – UpdateUnits: continuous Y по GetTerrainHeight, ноги на ground,
+      кольца от pos.y+0.038/0.048;
+    – Tactical overlay: высоты через CellTop/GetTerrainHeight;
+    – LogGroundAudit (один раз).
+  ColonyLit.shader:
+    – ZWrite On, ZTest LEqual;
+    – _MainTex/_UseTexture/_TextureStrength, TEXTURE2D(_MainTex),
+      SAMPLER, UV-канал; albedo = _BaseColor * detail * strength при
+      UseTexture (для земли), иначе vertex-color tint;
+    – CBUFFER дополнены полями во всех трёх пассах.
+  WaterURP.shader: ZTest LEqual; _waterMat.renderQueue=1980.
+
+8.1. Сборка
+  BuildMainScene.CreateScene — BUILD_EXIT=0, DARKCOLONY_BUILD_MAIN_SCENE_OK,
+  warnings=0 (последний прогон).
+8.2. Smoke — КРАСНЫЙ
+  DARKCOLONY_SMOKE_REPORT
+  errors=1 warnings=0
+  ---
+  MOVE_ORDER_DID_NOT_MOVE order=True target=98,40 moved=False
+  before=3:1@96,40>96,40:0,00;2@97,40>97,40:0,00;3@98,40>98,40:0,00;
+  after = то же без изменений; err=
+  DARKCOLONY_SMOKE_STATE ready=True mapView=False sector=0 tick=37
+  units=3 buildings=0 moved=False order=True target=98,40 ... error=
+  (аналогично при повторных прогонах: tick≈37–46, moved=False; до правок
+  высот было moved=True, tick≈70+).
+8.3. GroundAudit из smoke-лога
+  [DarkColony][GroundAudit] colonist at (166.28,60.50) terrainY=0.018
+    bodyBottomY=0.018 gap=0.000
+  [DarkColony][GroundAudit] tree at (144.58,28.30) terrainY=0.021
+    meshBottomY=0.327 gap=0.305
+  (лог здания в smoke отсутствует — buildings=0)
+8.4. Вывод по текущему состоянию
+  • Объекты больше не «висят» из-за старого CellTop/ног только частично:
+    колонист по GroundAudit стоит на y=terrainY (gap 0), но terrainY=0.018
+    подозрительно низкий (похоже на воду/неверный гекс); дерево всё ещё выше
+    на 0.305 (его позиция смещена от центра, а GetTerrainHeight в этой точке
+    возвращает 0.021).
+  • Сломан smoke движения: MOVE_ORDER_DID_NOT_MOVE. Логических изменений
+    Rust/приказов не было; возможно, регрессия связана с новым GetTerrainHeight/
+    изменением логики обновления (проверить, не влияет ли GetTerrainHeight/
+    RebuildLand на время/порядок кадров или на выбор клеток), либо с
+    таймингом; факт — 3 прогона подряд moved=False.
+  • Picking: экранный TryPickUnit логически готов, но реальный клик по юниту
+    в Play Mode не подтверждён; после правок высот пикинг использует
+    GetTerrainHeight для Y — если terrainY неверный, экранная точка юнита
+    тоже может быть смещена.
+
+================================================================================
+9. ИЗВЕСТНЫЕ БАГИ, ОГРАНИЧЕНИЯ, ЧТО НЕ СДЕЛАНО
+================================================================================
+КРИТИЧНО (последний проход):
+  1) Smoke красный: MOVE_ORDER_DID_NOT_MOVE после правок высот. Нужно вернуть
+     зелёный smoke (0/0) и понять причину.
+  2) GetTerrainHeight даёт 0.018–0.021 в точках юнита/дерева, хотя это суша;
+     дерево выше поверхности на 0.305. Вероятная причина — HexMetrics.WorldToOffset/
+     индексация _heightCenter (offset-сетка, shift нечётных строк) или выбор
+     соседней клетки на границе/смещении; нужно отладить (лог x,y,i,
+     terrain code, center/corner heights в этой точке) и/или использовать
+     высоту по центру клетки/максимум по углам для смещённых объектов.
+  3) Реальный клик по колонисту в Play Mode не проверен автоматизацией;
+     после починки высот перепроверить TryPickUnit, кольца, инспектор/карточку.
+  4) Деревья/камни/руды позиционируются по CellTop (центр клетки) + смещение
+     r; на склонах и на границах клеток могут парить/тонуть — после фикса
+     GetTerrainHeight использовать высоту именно в точке (x,z) объекта, а не
+     центра клетки.
+
+ВИЗУАЛ:
+  5) Вода: край мира всё ещё заметен как крупный ромб/квадрат (чанки воды
+     margin 26, _EdgeFade 0.09); нужна более широкая/плавная альфа или
+     бесконечная плоскость/радиальное затухание; «чёрный диск» убран, но
+     квадратная рамка воды остаётся.
+  6) Текстура земли процедурная (полосы/пятна) — может выглядеть повторяющейся
+     (UV 0.24, sin-штрихи); при желании заменить на шум без полос и
+     привязать песок к побережью, скалы к cliffs.
+  7) Тактическая карта: overlay в HexWorldRenderer есть (окраска владельцев,
+     границы, плашки, маркеры, скрытие мелких объектов), но:
+       – линии маршрутов юнитов в tactical не рисуются;
+       – цвета владельцев не перестраиваются мгновенно при смене владельца
+         при открытом tactical;
+       – плашки не билбордятся (фиксированный наклон);
+       – старый GlobalMap3DRenderer (7-секторная диорама) остаётся мёртвым
+         кодом; не путать с новым tactical.
+  8) Камера: старт distance 420; обзор/зум 20..1300; на 160×120 мир занимает
+     центр экрана, вода вокруг; авто-переключение тактики при
+     `_ctx.Global.SectorCount > 1` для нового мира (1 sector) не работает —
+     Tab работает вручную.
+  9) Модели low-poly: 17 индивидуальных силуэтов и детали есть; но у
+     некоторых деталей pivot может быть в центре (проверять по bounds.min.y);
+     фундамент зданий добавлен (Cube 0.62 вниз на ~0.59) — визуально
+     проверить на склонах.
+ 10) HUD: тема и окна переделаны; возможны мелкие расхождения шрифтовых
+     метрик LegacyRuntime.ttf с макетом; окно строительства 880×830 рассчитано
+     на 1080p; на других соотношениях правый край может подрезаться (старое
+     свойство). Dev-панель при открытом F1 перекрывает карточку колониста
+     (задумано). Toast может лечь на шапку открытого BuildWindow.
+
+АРХИТЕКТУРА/ФУНКЦИОНАЛ:
+ 11) Старые остатки секторной логики/команд (travel/portal/SPAN) местами ещё
+     присутствуют в коде как совместимость; основной генератор/движение/UI
+     уже единый мир. AGENTS.md обновлён под новую модель; README.md —
+     частично устаревший (описывает Этап 2 и старую карту).
+ 12) Сохранений/загрузок, сети/лобби, торговли/союзов нет (команды
+     send_resources/set_alliance возвращают *_not_implemented).
+ 13) Нет автоматического теста клика по юниту/UI; smoke проверяет только
+     готовность, ORDER_MOVE по SetSelectedUnits и переключение tactical.
+ 14) Git отсутствует; откат к прежнему зелёному состоянию возможен только
+     вручную/по бэкапам %TEMP% (модели lowpoly-2) — Unity-правки высот
+     бэкапа не имеют.
+ 15) DX12 Editor ранее падал при Play (ConstantBuffersD3D12::ResizeConstantBuffers);
+     используется DX11. На DX12 не проверять/не оставлять запущенным.
+ 16) В batchmode ScreenCapture не создаёт PNG; скриншоты смотрелись через
+     CUA-скриншоты интерактивного Play.
+
+================================================================================
+10. КАРТА ФАЙЛОВ (кратко, что за что отвечает)
+================================================================================
+Rust:
+  core-rust\Cargo.toml                    пакет, features dev_tools
+  core-rust\src\lib.rs                    step() и порядок систем
+  core-rust\src\world.rs                  структуры мира/юнитов/провинций
+  core-rust\src\generator.rs              генерация 160×120, 27 провинций
+  core-rust\src\pathfinding.rs            A* по микро-сетке 480×360
+  core-rust\src\systems\movement.rs       микро-движение/пути
+  core-rust\src\systems\province.rs       присутствие/захват 240 тиков
+  core-rust\src\systems\*.rs              остальные системы симуляции
+  core-rust\src\commands.rs               команды/UI JSON/dev-hook
+  core-rust\src\dev_tools.rs              dev-команды (feature)
+  core-rust\src\snapshot.rs               DCRS/DCGM encoders
+  core-rust\src\ffi.rs                    C ABI
+  core-rust\tests\*.rs                    26 тестовых функций (5 файлов)
+  core-rust\target\release\dark_colony_core.dll  артефакт сборки
+  data\*.json                             22 файла баланса
+  docs\FFI.md                             актуальный FFI-контракт
+  tools\build.ps1                         сборка/тесты/копирование DLL
+  AGENTS.md                               актуальная карта архитектуры
+  README.md                               старый обзор (устарел частично)
+
+Unity:
+  Assets\Scripts\Bridge\NativeCore.cs     P/Invoke, SafeHandle
+  Assets\Scripts\Bridge\SnapshotReader.cs DCRS/DCGM парсеры (мир, провинции)
+  Assets\Scripts\Bridge\GameBootstrap.cs  игра, тик, команды, координаты, UI-state
+  Assets\Scripts\Bridge\CommandJson.cs    JSON-команды
+  Assets\Scripts\Bridge\MiniJson.cs       JSON-парсер
+  Assets\Scripts\World\HexMetrics.cs      гекс-геометрия, цвета, таблицы 17 зданий
+  Assets\Scripts\World\HexWorldRenderer.cs рендер мира, чанки, высоты, модели,
+                                         кольца, тактический overlay, аудит
+  Assets\Scripts\World\CameraController.cs камера, picking, приказы, выделение
+  Assets\Scripts\World\MeshFactory.cs     процедурные low-poly меши
+  Assets\Scripts\World\ColonistAnimator.cs процедурная анимация колониста
+  Assets\Scripts\UI\GameHudController.cs  весь HUD/окна/карточки/локализация
+  Assets\Scripts\UI\AudioManager.cs       звук
+  Assets\Scripts\Debug\DevDebugPanel.cs   F1 dev-панель (feature-symbol)
+  Assets\Scripts\GlobalMap\GlobalMap3DRenderer.cs старый 7-секторный diorama
+                                         (legacy, в новой сцене не создаётся)
+  Assets\Shaders\ColonyLit.shader         URP lit + текстура земли/ZWrite
+  Assets\Shaders\WaterURP.shader          вода + _EdgeFade + depth
+  Assets\Shaders\CloudFog.shader          туман (сейчас не используется)
+  Assets\Shaders\AdditiveLineURP.shader   кольца/линии
+  Assets\Shaders\TacticalOverlay.shader   окраска провинций tactical
+  Assets\Editor\BuildMainScene.cs         генерация сцены/URP/света/UI/Dev
+  Assets\Editor\SmokePlay.cs              Play-mode smoke
+  Assets\Scenes\MainScene.unity            сгенерированная сцена
+  Assets\Settings\*                        URP pipeline/renderer/volume
+  Assets\Plugins\x86_64\dark_colony_core.dll  DLL-плагин
+  ProjectSettings\, Packages\manifest.json  настройки проекта/пакеты
+
+Логи/отчёты (в корне):
+  unity-build.log, unity-smoke.log, unity-smoke-report.txt,
+  unity-init.log; unity-client\Logs\Editor.log (интерактивный Play).
+  Референс UI: D:\PlanetColony\planet-colony\scripts\ui\ui_theme.gd и др.
+  (палитра/приёмы взяты оттуда; это не часть проекта DarkColony).
+
+
+================================================================================
+11. КРАТКИЙ ИТОГ ДЛЯ ПОЛЬЗОВАТЕЛЯ
+================================================================================
+Единый мир 160×120 с 27 провинциями, микро-сеткой 3×3, A*, захватом за 240
+тиков, low-poly моделями, бронзовым HUD, Dev-панелью F1 и тактическим Tab —
+в проекте уже есть, и до последнего прохода всё собиралось и smoke проходил
+(0 ошибок/0 предупреждений, moved=True).
+
+Итог после прохода 29.12.2026: сборка чистая, smoke снова зелёный
+(errors=0, warnings=0, moved=True, tick≈103–104). Причины прежнего красного
+smoke/высот установлены по логам и исправлены (см. начало досье и раздел 13).
+Сетевой код не реализован; его проектная модель — docs\NETWORK.md и раздел 12.
+Визуальная приёмка скриншотом в интерактивном Play не проводилась.
+
+================================================================================
+12. СЕТЕВАЯ АРХИТЕКТУРА (ПРОЕКТ; НЕ РЕАЛИЗОВАНО)
+================================================================================
+Подробный проект: docs\NETWORK.md. В проекте пока НЕТ серверного процесса,
+TCP-транспорта, лобби, аутентификации, сессий и мультиплеерной инициализации
+мира; существующие DCRS/DCGM отдают мир локальному клиенту и не являются
+серверной проекцией по игроку. Ниже — только обязательные рамки и открытые
+вопросы; конкретные имена сообщений/поля в NETWORK.md помечены как
+предлагаемые, а не как существующий API.
+
+12.1. ПРИНЯТЫЕ РЕШЕНИЯ
+  • Вся игровая логика и симуляция — в Rust (core-rust) и исполняются
+    авторитетно на сервере. Unity отвечает только за графику, ввод и UI.
+  • Клиент не считает симуляцию, не проверяет право на действие и не видит
+    данные, которые ему не положены.
+  • Хост — один из игроков. Сервер запускается на его машине; остальные
+    подключаются через Radmin VPN по IP и порту. Транспорт — TCP. Сервер
+    слушает адрес, доступный в сети Radmin; хост подключается к 127.0.0.1.
+  • Игрок аутентифицируется токеном, который выдаёт сервер. Токен привязывается
+    к установленному TCP-соединению; player_id берётся только из этой привязки.
+  • Доверять одной лишь сети Radmin (как и IP-адресу или loopback) нельзя.
+  • Туман войны фильтруется на сервере по игроку; у хоста нет поблажек.
+  • Правила паузы и обрыва связи пока НЕ утверждены.
+  • Выделенный сервер в будущем возможен, поэтому серверный код не должен
+    зависеть от Unity и от флагов dev_tools.
+
+12.2. СЛЕДСТВИЯ ДЛЯ РЕАЛИЗАЦИИ (требования, пока не код)
+  • Серверная часть — отдельный Rust-модуль/процесс, который использует ядро
+    напрямую и не требует Unity или dev-команд. Сетевой слой не входит в
+    snapshot.rs/ffi.rs без отдельного решения.
+  • Клиент отправляет только намерение/ввод (JSON-команда или её бинарный
+    аналог). Сервер берёт игрока из привязки к соединению, проверяет владение
+    и права, применяет команду на своём тике и возвращает ack/result.
+  • TCP — поток байтов: нужны длина кадра, версия протокола, лимит размера,
+    таймауты и обработка частично прочитанных/некорректных кадров.
+  • Сервер формирует данные для каждого игрока отдельно; туман нельзя
+    «исправлять» на клиенте. Проекция должна исключать чужие скрытые юниты,
+    здания, ресурсы, занятость и служебные поля, по которым они утекают.
+  • Обращение с токеном (не логировать, не пересылать повторно и т.п.) в
+    NETWORK.md пока помечено как предлагаемое; IP-адрес, порт и Radmin не
+    являются аутентификацией.
+  • DCRS/DCGM в текущем виде — локальный контракт FFI; сетевой контракт и
+    формат проекции (полный/дифференциальный, сжатие) ещё не выбраны.
+
+12.3. ОТКРЫТЫЕ ВОПРОСЫ (требуют утверждения до реализации)
+  • Пауза в мультиплеере и права хоста на неё; что происходит при обрыве хоста.
+  • Обрыв соединения: немедленная остановка, grace period, авто-пауза или
+    продолжение без игрока; условия и таймауты переподключения.
+  • Выдача токенов игрокам, срок жизни/отзыв, защита от кражи и повтора;
+    нужен ли TLS/шифрование поверх TCP (Radmin сам по себе не доверенная сеть).
+  • Формат снапшотов по сети: фильтрованный DCRS/DCGM, новый контракт, дельты,
+    частота и сжатие; порог/лимиты для 1–6 игроков.
+  • Конкретные поля кадров, коды ошибок и версионирование протокола.
+  • Многопользовательская инициализация мира (несколько player_id, стартовые
+    колонии/позиции) и поведение dev_tools на сервере.
+Подробности и варианты — в docs\NETWORK.md; ни один вариант там не выбран
+молча и не выдан за реализованный.
+
+================================================================================
+13. ДОПОЛНЕНИЕ ПОСЛЕ ДИАГНОСТИКИ 29.12.2026 (ФАКТЫ И НЕПРОВЕРЕННОЕ)
+================================================================================
+  • Подтверждено логом HeightProbe: offset-индексация и барицентрика были
+    согласованы (roundTrip=(96,40)/(83,19)); причина 0.018/0.021 — потеря
+    накоплений CornerAccum (struct-копия без corners[key]=ca). Исправлено;
+    у колониста terrainY=0.351/bodyBottom=0.351, у дерева terrainY=0.410/
+    meshBottomY=0.410, gap=0.000 в Play-mode smoke.
+  • Дерево дополнительно ставилось по CellTop центра клетки и без вычета
+    mesh.bounds.min.y; теперь точка (x,z) каждого дерева/камня/шпиля/руды
+    берёт GetTerrainHeight этой точки, а origin компенсирует bounds.min.y*scaleY.
+  • Причина красного smoke — не остановка тиков и не приказ: приказ доходил
+    (assigned=3/ok=true), но SmokePlay отсчитывал 3.2 с от входа в Play, включая
+    ~2.1–2.3 с до Ready; input_delay=2 тика. После сброса _elapsed на Ready и
+    ожидания не менее +6 тиков от отправки приказа — два прогона подряд
+    errors=0, moved=True, tick≈103–104. Временный dev-спавн дома (потом убран)
+    дал 1 здание, wallGapAtCentroid=0.025, foundationBottom=-0.410 при
+    footprintGround=[0.132,0.239], coversSlope=True.
+  • Кольца: база — centerOffset=0.038, вершины дают [-0.023,+0.113] относительно
+    меша; выделенное — centerOffset=0.048, [-0.031,+0.143]. Это плоское кольцо
+    на наклонной земле; визуальная приёмка и подгонка колец под рельеф не
+    выполнялись.
+  • Обнаружено расхождение (не причина red, НЕ менялось): GameBootstrap.FixedDelta
+    = 1/Max(20, fixedTickRate)=0.05 с, а нативный шаг dc_tick = 0.1 с; при
+    fixedTickRate=10 фактически вызывается ~20 тиков/с, т.е. ~2× номинала.
+    Нужно отдельное решение, считать ли это намеренным.
+  • Риск по коду (не проверялся в Play): RenderX/RenderY — offset-координаты
+    относительно макро-клетки; при переходе через границу чётной/нечётной
+    строки формула OffsetToWorld(CellX,CellY)+... может дать скачок ~0.866
+    локально. Smoke двигает только по строке 40; нужен отдельный row-crossing
+    тест/задача, прежде чем утверждать корректность вида при смене строки.
+  • Три предупреждения тестов уже отсутствовали в текущих файлах и в резервной
+    копии (в ffi_spec.rs нет unsafe, в simulation_spec.rs нет лишнего mut);
+    чистый прогон с RUSTFLAGS=-D warnings: 26 passed, 0 warning. README
+    обновлён на 26; исторические 20/26 в старых разделах досье — история.
+  • Визуальная приёмка скриншотом в интерактивном Play не проводилась:
+    batchmode ScreenCapture не создаёт PNG. Утверждаются только лог-факты Play
+    smoke и аудитов; внешний вид/подгонка колец визуально НЕ подтверждены.
+================================================================================

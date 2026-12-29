@@ -1,0 +1,24 @@
+/core-rust/target/
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.log
+.vs/
+Library/
+Temp/
+Obj/
+Logs/
+UserSettings/
+# IDE / generated project files
+.vs/
+.idea/
+*.csproj
+*.sln
+*.user
+*.suo
+TestResults/
+# OS / transient
+.DS_Store
+Thumbs.db
+unity-smoke-report.txt

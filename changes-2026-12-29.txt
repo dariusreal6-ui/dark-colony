@@ -1,0 +1,24 @@
+DarkColony — проход 2: окна и элементы интерфейса (только UI и портрет)
+Создано (локальное время): 2026-12-29 14:42:09
+
+Файлы исходников, которые будут изменены (SHA256 до правки):
+800A3565892772B0BC72D4C86EB135F53D02390E50EB5836218E0B99E8B4C321  D:\DarkColony\unity-client\Assets\Scripts\UI\GameHudController.cs
+59F8DE8BD527FF46471AC91C7F2ABF2211036F249D3DEE98FA512348F33239A5  D:\DarkColony\unity-client\Assets\Scripts\World\HexWorldRenderer.cs
+5416273E410A34A105AD5A4460AAE562DEECFFAB7458E5AA89DEB936D18F1A0F  D:\DarkColony\unity-client\Assets\Scenes\MainScene.unity
+
+Генерируемые артефакты, которые перезапишут команды проверки (SHA256 до запуска):
+CF8DE6F7EB3CED6617E263129C434954C9779A99D6020371DA9793C6BB5891CE  D:\DarkColony\unity-build.log
+622469F4F51B01475771B0AA1B73A7A92CE63B7C36BDFB8733EEFCFB631ACD74  D:\DarkColony\unity-smoke.log
+4396F985C6AAB2CFCB6D2E6B65FF9A559D6F04208560A1FEF6883CC4A00FB28F  D:\DarkColony\unity-smoke-report.txt
+
+Не изменяются: core-rust/, data/, docs/FFI.md, snapshot.rs, ffi.rs, SnapshotReader.cs, логика выделения/камеры/команд, внешние ассеты и шрифты, D:\PlanetColony.
+Новые резервные копии не создаются. Сцена изменяется только через BuildMainScene.CreateScene.
+Порядок: 1) GameHudController.cs — рамка, карточка, портрет, нижняя/верхняя панели, журнал; 2) HexWorldRenderer.cs — полоска здоровья над колонистом; 3) BuildMainScene + SmokePlay для проверки.
+
+Дополнение до запуска tools\build.ps1: штатная сборка перезапишет release-DLL (та же сборка ядра, исходники не меняются):
+3C2028BCC3DEFB20086E3C547C841A8BD5B8392387C5F15FE9C49467AEF2F107  D:\DarkColony\unity-client\Assets\Plugins\x86_64\dark_colony_core.dll
+
+Проход 3 — применение разметки UI (24 зоны): SHA256 перед правкой, снятые после прохода 2:
+89793E51A15636829600BFB73171283A0426E130F4698911262AE145511EE596  D:\DarkColony\unity-client\Assets\Scripts\UI\GameHudController.cs
+4B9A4B71D3C7DA8B31F59C062638AB1299999CE502B96874B3E298A89B885AE6  D:\DarkColony\unity-client\Assets\Scenes\MainScene.unity
+HexWorldRenderer.cs в этом проходе не изменялся. Основная правка — только GameHudController.cs; MainScene перегенерирована BuildMainScene.CreateScene, DLL перезаписан тем же build.ps1.

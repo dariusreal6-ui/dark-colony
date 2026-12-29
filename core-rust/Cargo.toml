@@ -1,0 +1,24 @@
+[package]
+name = "dark_colony_core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Dark Colony deterministic simulation core (Godot-free, Unity-ready C ABI)"
+license = "MIT"
+
+[lib]
+name = "dark_colony_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+default = ["dev_tools"]
+dev_tools = []
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
