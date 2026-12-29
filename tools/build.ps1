@@ -4,14 +4,17 @@ $root = Split-Path -Parent $PSScriptRoot
 $manifest = Join-Path $root 'core-rust\Cargo.toml'
 $pluginDir = Join-Path $root 'unity-client\Assets\Plugins\x86_64'
 
-# Use an already configured Cargo, otherwise the portable toolchain available on this workstation.
+# Use Cargo from PATH, then the standard rustup location, then the author's portable toolchain.
 if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-    if (Test-Path -LiteralPath 'D:\PlanetColony\.tools\cargo\bin\cargo.exe') {
+    $userCargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
+    if (Test-Path -LiteralPath $userCargo) {
+        $env:PATH = "$(Split-Path -Parent $userCargo);$env:PATH"
+    } elseif (Test-Path -LiteralPath 'D:\PlanetColony\.tools\cargo\bin\cargo.exe') {
         $env:CARGO_HOME = 'D:\PlanetColony\.tools\cargo'
         if (Test-Path -LiteralPath 'D:\PlanetColony\.tools\rustup') { $env:RUSTUP_HOME = 'D:\PlanetColony\.tools\rustup' }
         $env:PATH = "$env:CARGO_HOME\bin;$env:PATH"
     } else {
-        throw 'cargo not found. Install Rust >= 1.80 or set CARGO_HOME/PATH.'
+        throw 'cargo not found. Install Rust >= 1.80 (https://rustup.rs) and reopen the terminal, or add %USERPROFILE%\.cargo\bin to PATH.'
     }
 }
 $tmp = Join-Path $root 'core-rust\target\tmp'

@@ -78,7 +78,7 @@ namespace DarkColony.UI
             _recipesByBuilding.Clear();
             try
             {
-                string path = Path.Combine(_ctx != null ? _ctx.dataDirectory : @"D:\DarkColony\data", "recipes.json");
+                string path = Path.Combine(_ctx != null && !string.IsNullOrEmpty(_ctx.dataDirectory) ? _ctx.dataDirectory : "data", "recipes.json");
                 if (!File.Exists(path)) return; var root = MiniJson.Deserialize(File.ReadAllText(path)) as Dictionary<string, object>; if (root == null) return;
                 foreach (var kv in root) { var r = kv.Value as Dictionary<string, object>; if (r == null) continue; string building = Convert.ToString(r.ContainsKey("building") ? r["building"] : "") ?? ""; if (building.Length == 0) continue; r["_id"] = kv.Key; if (!_recipesByBuilding.TryGetValue(building, out var list)) { list = new List<Dictionary<string, object>>(); _recipesByBuilding[building] = list; } list.Add(r); }
             }

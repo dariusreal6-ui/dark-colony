@@ -1,109 +1,129 @@
-# DarkColony — Этапы 1–2: Rust-ядро + Unity URP клиент
+# DarkColony
 
-Детерминированная симуляция игры живёт в чистом Rust-крейте **`dark_colony_core`** (`cdylib` + `rlib`, C-ABI для Unity). Графический клиент — **Unity 6 (6000.7.1f1), URP 17.7, uGUI**, без сторонних пакетов и без GDScript.
+Прототип колонии-стратегии: детерминированная симуляция на **Rust** (`dark_colony_core`) + клиент на **Unity 6 (URP)**. Вся логика мира, приказов, добычи, стройки, расписаний, отрядов и боя живёт в Rust; Unity отвечает только за FFI, ввод, отрисовку и HUD.
 
-## Быстрый старт в Unity Hub
+## Быстрый старт для стороннего разработчика
 
-1. Unity Hub → **Add → Add project from disk** → `D:\DarkColony\unity-client`.
-2. Открыть редактором, установленным на этой машине: `D:\6000.7.1f1\Editor\Unity.exe` (Unity 6000.7.1f1).
-3. В Project открыть `Assets/Scenes/MainScene.unity` и нажать **Play**.
-4. Мир создаётся с seed `20261225`; каталог данных по умолчанию — `D:\DarkColony\data` (меняется в `GameRoot → GameBootstrap → Data Directory`).
-5. Если открыть сцену не удалось, выполнить `DarkColony → Build Main Scene` в меню Unity или batch-команду ниже.
+### Что понадобится
 
-## Структура
+- Windows 10/11 и PowerShell 5.1+;
+- **Rust 1.80+** (`cargo`, `rustc`) — [rustup.rs](https://rustup.rs/);
+- **Unity 6000.7.1f1** с установленным URP 17.7 / uGUI 2.7 (пакеты подтягиваются из `unity-client/Packages/manifest.json`); подойдёт Unity Hub;
+- Git.
 
-```text
-D:\DarkColony\
-├─ AGENTS.md / README.md / docs\FFI.md / docs\NETWORK.md (проект сети, не реализовано)
-├─ data\                              22 JSON-файла баланса
-├─ core-rust\                         Rust-ядро, 26 тестов, release DLL
-├─ tools\build.ps1                    cargo test + cargo build --release + копирование DLL
-└─ unity-client\
-   ├─ Assets\
-   │  ├─ Editor\
-   │  │  ├─ BuildMainScene.cs         создание MainScene, URP, света, ACES+Bloom, Canvas, компонентов
-   │  │  └─ SmokePlay.cs              batch Play-mode smoke (единый мир, приказ, тактический Tab, отчёт)
-   │  ├─ Scripts\
-   │  │  ├─ Bridge\
-   │  │  │  ├─ NativeCore.cs          DllImport, SafeHandle, zero-alloc чтение DCRS/DCGM
-   │  │  │  ├─ SnapshotReader.cs      offset-парсеры и переиспользуемые DTO
-   │  │  │  ├─ GameBootstrap.cs       10 Гц accumulator, пауза, 1x/2x/3x, alpha, команды
-   │  │  │  ├─ CommandJson.cs / MiniJson.cs
-   │  │  ├─ World\
-   │  │  │  ├─ HexWorldRenderer.cs    SmoothLand, вода, туман, GPU Instancing, подсветка/призрак
-   │  │  │  ├─ CameraController.cs    RTS-камера, ЛКМ/рамка, ПКМ-приказы, пикинг секторов
-   │  │  │  ├─ HexMetrics.cs / MeshFactory.cs
-   │  │  ├─ GlobalMap\
-   │  │  │  └─ GlobalMap3DRenderer.cs старая 7-секторная диорама; в MainScene не создаётся
-   │  │  └─ UI\
-   │  │     ├─ GameHudController.cs   ресурсы, время, инспектор, окна, стратегические вкладки
-   │  │     └─ AudioManager.cs        пулы Music/Ambient/SFX, громкость, процедурные заглушки
-   │  ├─ Shaders\
-   │  │  ├─ ColonyLit.shader           URP-свет + emission + GPU Instancing (доп. к двум требуемым)
-   │  │  ├─ WaterURP.shader            мелководье→океан, depth-пена, блики
-   │  │  ├─ CloudFog.shader            двухслойный шумовой туман по маске видимости
-   │  │  └─ AdditiveLineURP.shader     светящиеся кольца/линии маршрутов
-   │  ├─ Settings\                    URP pipeline/renderer/volume из встроенного шаблона + правки Editor-скрипта
-   │  ├─ Scenes\MainScene.unity        сгенерирована BuildMainScene
-   │  └─ Plugins\x86_64\dark_colony_core.dll
-   ├─ Packages\manifest.json           URP 17.7.0, uGUI 2.7.0, встроенные модули
-   ├─ ProjectSettings\ / UserSettings\ / Library\
-   └─ Logs\
+Внешние ассеты, шрифты и платные пакеты не используются: модели, звук и UI процедурные.
+
+### 1. Клонировать и собрать ядро
+
+```powershell
+git clone https://github.com/dariusreal6-ui/dark-colony.git
+cd dark-colony
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1
 ```
+
+Скрипт запускает `cargo test`, собирает release-DLL и копирует её в `unity-client/Assets/Plugins/x86_64/dark_colony_core.dll`. Если `cargo` не в `PATH`, добавьте `%USERPROFILE%\.cargo\bin` или установите Rust заново. Только тесты: `tools\build.ps1 -TestOnly`.
+
+### 2. Открыть Unity-клиент
+
+1. Unity Hub → **Add → Add project from disk** → папка `unity-client` из клона.
+2. Открыть редактором **Unity 6000.7.1f1**.
+3. Открыть `Assets/Scenes/MainScene.unity` и нажать **Play**.
+
+Каталог данных по умолчанию — `../data` относительно `unity-client` (то есть `<клон>/data`). `GameBootstrap.ResolveDataDirectory` также ищет `<клон>/data` автоматически, поэтому проект работает из любой папки. Переопределить путь можно в `GameRoot → GameBootstrap → Data Directory` (сцена генерируется скриптом, поэтому лучше менять `BuildMainScene.cs`).
+
+`Assets/Scenes/MainScene.unity` генерируется `DarkColony.EditorTools.BuildMainScene.CreateScene`; **не редактируйте сцену вручную** — правьте `BuildMainScene.cs` и пересобирайте.
+
+### 3. Сборка сцены и smoke-тест (batchmode)
+
+Подставьте свой путь к Unity и корень клона:
+
+```powershell
+$root  = (Get-Location).Path
+$unity = 'C:\Program Files\Unity\Hub\Editor\6000.7.1f1\Editor\Unity.exe'
+
+# Пересобрать MainScene и скомпилировать C#
+Start-Process -Wait -FilePath $unity -ArgumentList @(
+  '-batchmode','-quit','-force-d3d11',
+  '-projectPath', (Join-Path $root 'unity-client'),
+  '-executeMethod','DarkColony.EditorTools.BuildMainScene.CreateScene',
+  '-logFile', (Join-Path $root 'unity-build.log'))
+
+# Play-mode smoke; редактор сам выходит через несколько секунд
+Start-Process -Wait -FilePath $unity -ArgumentList @(
+  '-batchmode','-force-d3d11',
+  '-projectPath', (Join-Path $root 'unity-client'),
+  '-executeMethod','DarkColony.EditorTools.SmokePlay.Run',
+  '-logFile', (Join-Path $root 'unity-smoke.log'))
+Get-Content (Join-Path $root 'unity-smoke-report.txt')
+```
+
+Ожидаемый отчёт: `errors=0 warnings=0`, `ready=True`, `moved=True`. Отчёт и `unity-smoke.png` создаются в корне клона, логи — там же. Для интерактивной визуальной проверки просто нажмите Play в Unity. Опционально передавайте `-force-d3d11` и при обычном запуске редактора.
 
 ## Управление
 
-- **WASD / стрелки** — панорама, **СКМ + перетаскивание** — панорама, **колесо** — плавный зум, **Q/E** — вращение камеры.
-- **ЛКМ** — выбрать колониста/здание/залежь; **Shift+ЛКМ** — добавить/убрать; **ЛКМ рамкой** — выделить колонистов.
-- **ПКМ** — умный приказ: по клетке с ресурсом `gather`, по остальным `move`; при активном призраке постройки — отмена.
-- **F** — повернуть призрак постройки на 60°, **Esc** — отменить призрак/выделение.
-- **Alt** — светящиеся контуры рудных залежей; призрак стройки зелёный/красный по проходимости и занятости.
-- **Tab** — тактический режим провинций в текущем едином 3D-мире: `HexWorldRenderer` включает полупрозрачную окраску провинций, границы и подписи; повторный Tab возвращает живой мир. `GlobalMap3DRenderer` со старой 7-секторной диорамой в `MainScene` не создаётся, поэтому старые действия «клик по сектору / двойной клик / отправка в сектор» через эту карту в новом мире недоступны.
-- **Space** — пауза, **1 / 2 / 3** — скорость 1x/2x/3x.
-- HUD: ресурсная лента, время, «Строительство», «Технологии», «Расписание» (часы + приоритеты), «Отряды», «Звук». На карте — вкладки «Колонии», «Логистика», «Дипломатия».
+- **WASD / стрелки**, **СКМ + перетаскивание** — панорама; **колесо** — зум; **Q/E** — вращение камеры.
+- **ЛКМ** — выбрать колониста / здание / залежь; **Shift+ЛКМ** — добавить/убрать; **ЛКМ рамкой** — выделить колонистов.
+- **ПКМ** — умный приказ: по клетке с ресурсом `gather`, иначе `move`; при активном призраке постройки — отмена.
+- **R / F** — повернуть призрак постройки; **Esc** — отменить призрак/выделение.
+- **Alt** — контуры рудных залежей; призрак стройки зелёный/красный по проходимости и занятости.
+- **Tab** — тактический режим провинций в текущем мире; повторный Tab возвращает обычный вид.
+- **Space** — пауза; **1 / 2 / 3** — скорость 1x/2x/3x.
+- **F1** — DEV TOOL: разовый спавн/постройка, +500 ресурсов, туман, скрытие HUD, открыть карту, а также переключатели:
+  - спавн колонистов по клику ЛКМ;
+  - мгновенная стройка;
+  - гексагональная микросетка движения вокруг юнитов + золотые линии пути + подпись действия над каждым колонистом;
+  - большая гекс-сетка по всей проходимой карте.
+- **Отряды**: игрок выделяет 2–20 колонистов и формирует отряд вручную; авто-формирования нет. В окне «Отряды» есть «Выбрать», «Стоп», «Держать», «На карту →», «Распустить».
+- **Стройка**: выбор здания в окне «Строительство» (данные из `data/buildings.json`), призрак с вращением, заказ/отмена недопостроенного здания; у производства — «Стоп» ↔ «Возобновить» с сохранением рецепта и прогресса.
+- HUD: ресурсы, время, «Строительство», «Технологии», «Расписание» (24 часа + приоритеты), «Отряды», «Звук»; карточка колониста и инспектор.
 
-## Симуляция и FFI
+## Архитектура
 
-Ядро экспортирует `dc_world_create`, `dc_world_destroy`, `dc_enqueue_command_json`, `dc_tick`, `dc_get_render_snapshot` (`DCRS`), `dc_get_global_map_snapshot` (`DCGM`), `dc_get_query_actions_json`, `dc_get_last_result_json`, `dc_get_ui_state_json` (аддитивный helper для HUD), `dc_world_tick`, `dc_world_seed`, `dc_state_hash`, `dc_last_error`, `dc_api_version` (`0x00010001`).
-
-- Снапшоты: packed little-endian, заголовок 48 байт; буферный контракт `out=null, cap=0` → required, при нехватке буфер не изменяется. `NativeCore` читает их в переиспользуемые `byte[]`, `SnapshotReader` — в переиспользуемые массивы/списки (steady state без новых managed-аллокаций).
-- Команды принимают JSON (`type`, `player`, `unit_ids`, `target_cell`, `target_id`, `params`). `GameBootstrap` ставит их в очередь ядра; исполнение — на `tick + input_delay`.
-- `GameBootstrap.Update`: accumulator `dt * Speed`, фиксированный шаг `0.1 с`, максимум 5 тиков/кадр, `alpha = accumulator / fixedDelta`; при паузе alpha=0. `HexWorldRenderer` интерполирует мировую позицию и угол юнитов между прошлым и текущим снапшотом.
-- Детали раскладки и UI-JSON — в [docs/FFI.md](docs/FFI.md).
-
-## Сборка и проверка
-
-Rust-ядро и копирование DLL (портативный Cargo на этой машине):
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File D:\DarkColony\tools\build.ps1
+```text
+<клон>/
+├─ core-rust/                  Rust-ядро: world, generator, commands, pathfinding, systems/*
+│  ├─ src/                     вся симуляция; FFI — ffi.rs, снапшоты — snapshot.rs
+│  └─ tests/                   интеграционные тесты (48 тестов)
+├─ data/                       22 JSON-файла баланса и метаданных
+├─ docs/FFI.md                 C-ABI, DCRS/DCGM, JSON-команды, микро-сетка
+├─ docs/NETWORK.md             проектная сетевая модель (сеть не реализована)
+├─ tools/build.ps1             cargo test + release DLL → Unity Plugins
+├─ unity-client/               Unity 6000.7.1f1 / URP-клиент
+│  ├─ Assets/Editor/           BuildMainScene, SmokePlay
+│  ├─ Assets/Scripts/Bridge/   NativeCore, SnapshotReader, GameBootstrap, команды
+│  ├─ Assets/Scripts/World/    HexWorldRenderer, CameraController, бары, выделение
+│  ├─ Assets/Scripts/UI/       GameHudController, AudioManager
+│  ├─ Assets/Scripts/Debug/    DevDebugPanel (F1)
+│  ├─ Assets/Shaders/          URP-шейдеры (ColonyLit, WaterURP, CloudFog, WorldBar, …)
+│  ├─ Assets/Scenes/           MainScene.unity (генерируется)
+│  └─ Assets/Plugins/x86_64/   dark_colony_core.dll (результат build.ps1)
+├─ AGENTS.md                   краткая карта кода и инвариантов для разработчика/агента
+├─ PROJECT_DOSSIER_RU.txt      исторический досье ранних этапов (может быть устаревшим)
+└─ README.md
 ```
 
-Компиляция C# и генерация сцены (batchmode):
+### Что важно знать перед изменениями
 
-```powershell
-Start-Process -Wait -FilePath 'D:\6000.7.1f1\Editor\Unity.exe' -ArgumentList @(
-  '-batchmode','-quit','-projectPath','D:\DarkColony\unity-client',
-  '-executeMethod','DarkColony.EditorTools.BuildMainScene.CreateScene',
-  '-logFile','D:\DarkColony\unity-build.log')
-```
+- **Логика — только в Rust.** Unity не должен принимать игровых решений: он отправляет JSON-команды и читает снапшоты.
+- **Сетка мира:** 160×120 макро-гексов (odd-r offset). Движение юнитов идёт по **гексагональной микросетке**: каждый макро-гекс — 3×3 малых гексов в аксиальных координатах (9 на макро). A* — 6 направлений, учитывает высоту, здания и воду; юниты в пути проходят сквозь друг друга, но конечная микро-клетка выбирается свободной (и конфликт остановки разводится по id).
+- **Детерминизм:** только `DetRng`, seed + команды + dt; `state_hash` — FNV-1a-64 ядра. Не используйте `HashMap`/`rand`/время в логике.
+- **Снапшоты:** бинарный контракт DCRS/DCGM описан в `docs/FFI.md`. При изменении `snapshot.rs`/`ffi.rs` обновляйте `SnapshotReader.cs`, `docs/FFI.md` и тесты. UI-состояние (`ui_state_json`) — аддитивный JSON для HUD; в `units` есть `activity` и `path` для dev-оверлея.
+- **Здания и рецепты** определяются `data/buildings.json` / `data/recipes.json`. `buildable` вычисляется в `GameData::load` как отсутствие в `upgrade_targets`; новые типы попадают в окно стройки автоматически, для уникальной 3D-модели нужен `switch` в рендерере (есть общий fallback).
+- **Сцена** генерируется `BuildMainScene.cs`; после изменения сцены/компонентов запускайте `CreateScene`.
+- `build.ps1` по умолчанию использует `cargo` из `PATH`; на рабочей машине автора есть fallback на портативный toolchain в `D:\PlanetColony\.tools` (в клоне на другой машине он не нужен).
 
-Play-mode smoke (без `-quit`; Editor-скрипт сам выходит через несколько секунд):
+## Проверка и текущий статус
 
-```powershell
-Start-Process -Wait -FilePath 'D:\6000.7.1f1\Editor\Unity.exe' -ArgumentList @(
-  '-batchmode','-projectPath','D:\DarkColony\unity-client',
-  '-executeMethod','DarkColony.EditorTools.SmokePlay.Run',
-  '-logFile','D:\DarkColony\unity-smoke.log')
-Get-Content D:\DarkColony\unity-smoke-report.txt
-```
+- `cargo test` — **48 тестов**, 0 провалов, 0 предупреждений (сборка `tools\build.ps1`).
+- `BuildMainScene.CreateScene` — компиляция C# без ошибок/предупреждений, сцена пересобирается.
+- `SmokePlay.Run` — `errors=0 warnings=0`, `ready=True`, `moved=True`; проверяет загрузку мира, приказ движения, смену тактического режима.
+- Визуально проверены: гексагональная микросетка, пути, подписи действий, выделение, призрак стройки, бары, DEV-панель, мгновенная стройка.
+- **Не реализовано:** сохранения/загрузки, сеть и лобби, серверная авторитация, полноценный баланс/кампания. `send_resources` / `set_alliance` возвращают штатные `*_not_implemented`; проектная модель сети — в `docs/NETWORK.md`.
+- Бой использует до 10 активных бойцов отряда, остальные — резерв (лимит отряда 2–20); это существующая механика.
+- Визуал/аудио — процедурные заглушки; их можно заменить без изменения логики и FFI.
+- `PROJECT_DOSSIER_RU.txt` — исторический документ, не источник истины; актуальные сведения — в этом README, `AGENTS.md` и `docs/FFI.md`.
+- Лицензия в репозитории не задана. Если планируется публичное использование и вклад сторонних разработчиков, добавьте выбранную лицензию (например, MIT) отдельным файлом `LICENSE`.
 
-Последний smoke (29.12.2026, после исправления высот и ожидания проверки по тикам): `ready=True`, `mapView=False`, `sector=0`, `tick≈103–104`, `units=3`, `moved=True`, `errors=0`, `warnings=0`. GroundAudit в этом же Play-прогоне: у колониста `terrainY=0.351`, `bodyBottomY=0.351`, `gap=0.000`; у дерева `terrainY=0.410`, `meshBottomY=0.410`, `gap=0.000`. Unity 6 batchmode пишет в лог внутреннее исключение `UnityEditor.Search.SearchDatabase` на старте — оно не относится к проекту и отфильтровано в отчёте.
+## Лицензия и контакты
 
-## Статус и границы
-
-- **Rust:** `cargo test` — 26 тестов пройдено, 0 провалено, 0 предупреждений (подтверждено чистым прогоном с `RUSTFLAGS=-D warnings`); release `dark_colony_core.dll` собран и проверен через ctypes. Симуляция детерминирована, но `state_hash` — собственная FNV-1a-64 свёртка Rust-ядра (не побитово равна старому GDScript).
-- **Unity:** C# компилируется без ошибок и предупреждений; `MainScene` создаётся Editor-скриптом; Play-mode smoke подтверждает инициализацию, тик, реальный приказ движения и переключение тактического режима без исключений проекта.
-- Визуал/аудио — процедурные заглушки без внешних ассетов: меши из `MeshFactory`, музыка/эмбиент/SFX генерируются в `AudioManager`. Их можно заменить авторскими моделями/клипами без изменения логики и API.
-- Сохранения, сеть и лобби не реализованы; `send_resources`/`set_alliance` по-прежнему возвращают штатные `*_not_implemented`. Проектная сетевая модель (ещё не протокол реализации) описана в [docs/NETWORK.md](docs/NETWORK.md).
-- Скриншот `ScreenCapture` в batchmode не создаётся (графический вывод в batch-режиме недоступен); для визуальной приёмки нужно один раз нажать Play в Unity Hub.
+Репозиторий: <https://github.com/dariusreal6-ui/dark-colony>. Вопросы по коду и задачам — через Issues/PR в репозитории.

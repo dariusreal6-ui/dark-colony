@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 using DarkColony.GlobalMap;
 using DarkColony.UI;
@@ -14,7 +15,8 @@ namespace DarkColony.Bridge
     {
         [Header("World")]
         public ulong seed = 20261225;
-        public string dataDirectory = @"D:\DarkColony\data";
+        [Tooltip("Absolute path or path relative to the Unity project root (unity-client/). Repo default: ../data")]
+        public string dataDirectory = "../data";
         public uint playerId = 1;
         [Min(20f)] public float fixedTickRate = 10f;
         [Range(1, 8)] public int maxTicksPerFrame = 5;
@@ -73,6 +75,7 @@ namespace DarkColony.Bridge
         {
             try
             {
+                dataDirectory = ResolveDataDirectory(dataDirectory);
                 NativeCore.EnsureApi();
                 World = NativeCore.CreateWorld(seed, dataDirectory);
                 Snapshots = new SnapshotReader();
@@ -99,6 +102,35 @@ namespace DarkColony.Bridge
                 if (hud != null) hud.ShowFatal("Ошибка ядра DarkColony:\n" + e.Message);
                 else Debug.LogError("DarkColony initialization failed: " + e.Message);
             }
+        }
+
+        /// <summary>Resolve the data folder for both editor runs and clones checked out to any path.
+        /// Absolute paths are honoured when valid; relative paths are resolved against the Unity project
+        /// root (unity-client/), with a fallback to the repository's ../data next to the project.</summary>
+        public static string ResolveDataDirectory(string configured)
+        {
+            var candidates = new List<string>();
+            if (!string.IsNullOrWhiteSpace(configured))
+            {
+                if (Path.IsPathRooted(configured)) candidates.Add(configured);
+                else
+                {
+                    string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+                    candidates.Add(Path.GetFullPath(Path.Combine(projectRoot, configured)));
+                    candidates.Add(Path.GetFullPath(Path.Combine(Application.dataPath, configured)));
+                }
+            }
+            string repoRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "../.."));
+            candidates.Add(Path.Combine(repoRoot, "data"));
+            candidates.Add(Path.GetFullPath(Path.Combine(Application.dataPath, "../../data")));
+            candidates.Add(Path.Combine(Directory.GetCurrentDirectory(), "data"));
+            candidates.Add(Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "../data")));
+            foreach (string candidate in candidates)
+            {
+                try { if (File.Exists(Path.Combine(candidate, "config.json"))) return Path.GetFullPath(candidate); }
+                catch { /* try the next candidate */ }
+            }
+            return configured;
         }
 
         private void ReadSnapshots()

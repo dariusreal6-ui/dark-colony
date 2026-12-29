@@ -19,7 +19,8 @@ namespace DarkColony.EditorTools
         private static bool _ordered, _moveChecked, _moved; private static string _beforeSig = ""; private static string _moveInfo = "";
         private static bool _diagReady; private static double _diagLast; private static byte[] _diagResultBuffer; private static ulong _orderTick;
         private const string Flag = "DarkColony.SmokePlay.Active";
-        private const string ReportPath = @"D:\DarkColony\unity-smoke-report.txt";
+        private static readonly string RepoRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "../.."));
+        private static string ReportPath => Path.Combine(RepoRoot, "unity-smoke-report.txt");
 
         static SmokePlay()
         {
@@ -89,7 +90,7 @@ namespace DarkColony.EditorTools
                 if (_elapsed > 5.6 && _moveChecked)
                 {
                     string state = boot == null ? "boot=null" : $"ready={boot.Ready} mapView={boot.MapView} sector={boot.CurrentSector} tick={boot.Global?.Tick} units={boot.Local?.Units.Count} buildings={boot.Local?.Buildings.Count} moved={_moved} {_moveInfo} error={boot.LastError}";
-                    ScreenCapture.CaptureScreenshot(@"D:\DarkColony\unity-smoke.png"); Debug.Log("DARKCOLONY_SMOKE_STATE " + state); _phase = 1; _elapsed = 0;
+                    ScreenCapture.CaptureScreenshot(Path.Combine(RepoRoot, "unity-smoke.png")); Debug.Log("DARKCOLONY_SMOKE_STATE " + state); _phase = 1; _elapsed = 0;
                 }
             }
             else if (_phase == 1 && _elapsed > 1.2)

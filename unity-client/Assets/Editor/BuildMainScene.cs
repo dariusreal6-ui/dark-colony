@@ -115,7 +115,7 @@ namespace DarkColony.EditorTools
             var global = new GameObject("GlobalMap"); global.transform.SetParent(root.transform, false); var map = global.AddComponent<GlobalMap3DRenderer>();
             var audio = new GameObject("AudioManager"); audio.transform.SetParent(root.transform, false); var audioManager = audio.AddComponent<AudioManager>();
             boot.worldRenderer = world; boot.globalMap = map; boot.audioManager = audioManager; boot.cameraController = camera.GetComponent<CameraController>();
-            boot.seed = 20261225; boot.dataDirectory = @"D:\DarkColony\data"; boot.playerId = 1; boot.fixedTickRate = 10f; boot.maxTicksPerFrame = 5;
+            boot.seed = 20261225; boot.dataDirectory = "../data"; boot.playerId = 1; boot.fixedTickRate = 10f; boot.maxTicksPerFrame = 5;
             root.AddComponent<DarkColony.Debugging.DevDebugPanel>();
         }
 

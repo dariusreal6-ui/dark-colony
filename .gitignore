@@ -22,3 +22,5 @@ TestResults/
 .DS_Store
 Thumbs.db
 unity-smoke-report.txt
+unity-smoke.png
+unity-*.png
